@@ -19,3 +19,8 @@ dist/
 *.spec
 .venv/
 venv/
+# Local web runtime
+.venv-web/
+node_modules/
+web-session.json
+web-server.lock
