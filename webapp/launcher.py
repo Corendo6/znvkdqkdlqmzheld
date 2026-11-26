@@ -60,6 +60,8 @@ def main():
     backup = backups/('before-web-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.db')
     with closing(sqlite3.connect(DB.resolve().as_uri()+'?mode=ro',uri=True)) as source:
         with closing(sqlite3.connect(backup)) as dest: source.backup(dest)
+    from service import core
+    core.migrate_legacy_secrets(DB)
     token = secrets.token_urlsafe(32)
     url=f'http://127.0.0.1:{PORT}'
     STATE.write_text(json.dumps({'token':token}),encoding='utf-8')

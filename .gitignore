@@ -26,3 +26,7 @@ web-session.json
 web-server.lock
 build-web/
 dist-web/
+
+# Private backups and Windows shortcuts
+backups/
+*.lnk

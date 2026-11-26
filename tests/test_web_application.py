@@ -265,6 +265,8 @@ class ReuseContractTests(unittest.TestCase):
         methods={n.name:n for n in old_cls['CoupangManager'].body if isinstance(n,ast.FunctionDef)}
         for node in new_cls['BusinessService'].body:
             if isinstance(node,ast.FunctionDef) and node.name!='__init__':
+                # v0.6.1 intentionally replaces these rules; behavioral contracts live in test_stabilization.
+                if node.name in {'_resolve_model_for_option','_infer_model_from_text','_import_model_master_sheet','_import_excel_products','_merge_api_products','_sync_option_model_map_from_products','_merge_failed_list_products'}:continue
                 with self.subTest(method=node.name):self.assertEqual(ast.dump(node),ast.dump(methods[node.name]))
 
     def test_inventory_pure_functions_match(self):

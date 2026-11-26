@@ -33,7 +33,7 @@ def create_app(db_path, token, shutdown=None):
         core.LOGGER.error('웹 DB 오류: %s',exc)
         return JSONResponse({'detail':'자료를 저장하거나 읽지 못했습니다. 새로고침 후 확인하세요.'},status_code=409)
     @app.get('/health')
-    def health():return {'app':'coupang-local-web','version':'0.6.0'}
+    def health():return {'app':'coupang-local-web','version':core.VERSION}
     @app.get('/api/dashboard')
     def dashboard(include_ack:bool=False):return svc.dashboard(include_ack)
     @app.get('/api/rows/{table}')

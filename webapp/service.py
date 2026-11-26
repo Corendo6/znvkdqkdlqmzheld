@@ -95,7 +95,7 @@ class Application:
             if table=='sales' and not export and s.multitap_only_enabled():
                 allowed=set(s.visible_models());source=rocket_sales.SOURCE_PREFIX+db.setting('api_vendor_id').strip()
                 rows=[r for r in rows if r['model'] in allowed or (not str(r['model'] or '').strip() and r['source']==source)]
-            result=[dict(r,_version=fingerprint(r)) for r in rows]
+            result=[dict(core.pricing.enrich(db,r) if table=='products' else r,_version=fingerprint(r)) for r in rows]
             if table in ('sales','inbounds','model_master','option_model_map','unmatched_options','sales_pending') and not export:
                 self.search_metadata(db,result)
             return result
@@ -132,7 +132,7 @@ class Application:
             count['history_changed']=sum(len(hist.get(key,[]))>1 for key in {s._exposure_option_key(r) for r in rows})
             count['exposure_alerts']=sum(e['event_type']=='exposure_id' for e in events)
             count['status_alerts']=sum(e['event_type']=='sale_status' for e in events)
-            return dict(counts=count,products=[dict(r) for r in rows],events=[dict(r) for r in s._product_event_rows(include_ack,500)],
+            return dict(counts=count,products=[core.pricing.enrich(db,r) for r in rows],events=[dict(r) for r in s._product_event_rows(include_ack,500)],
                         multitap_only=s.multitap_only_enabled(),product_sync=db.setting('api_last_sync','없음'),
                         status_sync=db.setting('api_last_sale_status_sync','없음'),sync_errors=db.setting('api_last_sync_errors','0'))
 
@@ -187,6 +187,8 @@ class Application:
             if row and values['option_id']!=str(row['option_id'] or ''):
                 raise ValueError('기존 옵션 ID는 바꿀 수 없습니다. 새 옵션으로 추가하세요.')
             for key in ('sale_price','coupon_price','map_price'):values[key]=finite(values[key])
+            conflict=db.one("SELECT id FROM products WHERE option_id=? AND id<>? AND model<>? AND model<>''",(values['option_id'],row['id'] if row else -1,values['model'])) if values['option_id'] else None
+            if conflict:raise ValueError('동일 옵션 ID에 다른 모델이 연결되어 있습니다. 모델 연결을 먼저 확인하세요.')
             values['link']=str(values['link'] or '').strip()
             if row and values['exposed_product_id']!=str(row['exposed_product_id'] or '') and values['link']==str(row['link'] or ''):
                 old_canonical=s._coupang_product_link(row['exposed_product_id'],'',row['option_id'])
@@ -199,7 +201,7 @@ class Application:
                 query=urllib.parse.parse_qs(urllib.parse.urlsplit(values['link']).query)
                 if query.get('vendorItemId')!=[values['option_id']]:raise ValueError('링크의 옵션 ID가 선택한 옵션과 다릅니다.')
                 if values['exposed_product_id'] and match[1]!=values['exposed_product_id']:raise ValueError('링크와 노출상품 ID가 다릅니다.')
-            values['price_diff']=values['sale_price']-values['map_price'] if values['sale_price'] is not None and values['map_price'] is not None else None
+            values['price_diff']=core.pricing.price_diff(values['sale_price'],values['coupon_price'],values['map_price'])
             if row:
                 db.conn.execute('UPDATE products SET '+','.join(k+'=?' for k in values)+',updated_at=CURRENT_TIMESTAMP WHERE id=?',[*values.values(),row['id']])
                 for event,key in [('exposure_id','exposed_product_id'),('sale_status','sale_status')]:
@@ -209,6 +211,9 @@ class Application:
                 row_id=db.conn.execute('INSERT INTO products('+','.join(values)+') VALUES ('+','.join('?' for _ in values)+')',list(values.values())).lastrowid
             if values['exposed_product_id']:
                 s._record_exposure(db,values['option_id'],row['seller_product_item_id'] if row else '',values['registered_product_id'],values['exposed_product_id'],values['model'],values['option_name'],'manual',row_id)
+            core.pricing.mark(db,row_id,'manual',**({'coupon_source':'manual'} if 'coupon_price' in payload and (not row or values['coupon_price']!=row['coupon_price']) else {}),**({'map_source':'manual'} if 'map_price' in payload and (not row or values['map_price']!=row['map_price']) else {}))
+            if values['option_id'] and (not row or values['model']!=row['model']):
+                db.conn.execute("INSERT OR REPLACE INTO option_model_map(option_id,model,source) VALUES (?,?,'manual')",(values['option_id'],values['model']))
             return {'id':row_id}
 
     def delete(self,table,items):
@@ -396,6 +401,7 @@ class Application:
                         elif part=='orders':r=rocket_sales.collect_orders(db.conn,api,start,end,progress,force=bool(payload.get('force')))
                         elif part=='products':r=service._sync_product_data(api,db);rocket_sales.rebuild_sales(db.conn,api.vendor_id);db.conn.commit()
                         else:r=api.test_connection()
+                        if part=='products':r['matching_audit']=core.pricing.audit_models(db)
                         self.job['result'][part]=r
                     except core.CoupangAPICancelled:raise
                     except rocket_sales.CollectionError as exc:
@@ -404,12 +410,12 @@ class Application:
                         self.job['errors'].append(str(exc))
                     except Exception as exc:
                         self.job['errors'].append(str(exc))
-                        core.LOGGER.exception('웹 API 작업 실패: %s',part)
+                        core.LOGGER.error('웹 API 작업 실패: %s (상세 내용은 인증된 작업 상태에서 확인)',part)
                 self.job['message']='일부 실패 · 완료된 자료는 저장됨' if self.job['errors'] else '조회 완료'
             except core.CoupangAPICancelled:self.job['message']='조회 취소 · 완료된 날짜는 저장됨'
             except Exception as exc:
                 self.job['message']='조회 실패';self.job['errors'].append(str(exc))
-                core.LOGGER.exception('웹 API 작업 초기화 실패')
+                core.LOGGER.error('웹 API 작업 초기화 실패')
             finally:
                 if db:db.close()
                 self.job['busy']=False

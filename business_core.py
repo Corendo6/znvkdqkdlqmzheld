@@ -1,3 +1,4 @@
+import pricing
 # -*- coding: utf-8 -*-
 """Shared business logic extracted from v0.5.0. No desktop UI is initialized."""
 import base64
@@ -33,7 +34,7 @@ import read_models
 import product_search
 
 APP_NAME = "쿠팡 관리 프로그램"
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 
 def resource_path(*parts):
@@ -76,6 +77,17 @@ def cleanup_old_logs():
             pass
 
 
+_REDACT_SECRETS=set()
+def remember_secret(value):
+    if value:_REDACT_SECRETS.add(value)
+    return value
+
+class SecretFormatter(logging.Formatter):
+    def format(self,record):
+        text=super().format(record)
+        for secret in sorted(_REDACT_SECRETS,key=len,reverse=True):text=text.replace(secret,'[숨김]')
+        return text
+
 def setup_logger():
     logger = logging.getLogger("CoupangManager")
     if logger.handlers:
@@ -84,7 +96,7 @@ def setup_logger():
     logger.setLevel(logging.DEBUG)
     # Date-separated log, 2 MB per segment, current + two backups (about 6 MB/day max).
     handler = RotatingFileHandler(LOG_FILE, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUP_COUNT, encoding="utf-8")
-    handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(threadName)s - %(message)s"))
+    handler.setFormatter(SecretFormatter("%(asctime)s [%(levelname)s] %(threadName)s - %(message)s"))
     logger.addHandler(handler)
     logger.propagate = False
     return logger
@@ -124,12 +136,12 @@ def excelish_date(s):
 
 
 def protect_secret(value):
-    """Protect API secrets with Windows DPAPI. Falls back to base64 outside Windows."""
-    value = value or ""
+    """Fail closed: new secrets require Windows DPAPI."""
+    value = remember_secret(value or "")
     if not value:
         return ""
     if os.name != "nt":
-        return "plain64:" + base64.b64encode(value.encode("utf-8")).decode("ascii")
+        raise ValueError("Windows DPAPI 암호화에 실패했습니다. 키를 저장하지 않았습니다.") from None
     try:
         import ctypes
         from ctypes import wintypes
@@ -150,7 +162,7 @@ def protect_secret(value):
         ctypes.windll.kernel32.LocalFree(out_blob.pbData)
         return "dpapi:" + base64.b64encode(encrypted).decode("ascii")
     except Exception:
-        return "plain64:" + base64.b64encode(value.encode("utf-8")).decode("ascii")
+        raise ValueError("Windows DPAPI 암호화에 실패했습니다. 키를 저장하지 않았습니다.") from None
 
 
 def unprotect_secret(value):
@@ -159,11 +171,11 @@ def unprotect_secret(value):
         return ""
     if value.startswith("plain64:"):
         try:
-            return base64.b64decode(value.split(":", 1)[1]).decode("utf-8")
+            return remember_secret(base64.b64decode(value.split(":", 1)[1]).decode("utf-8"))
         except Exception:
             return ""
     if not value.startswith("dpapi:"):
-        return value
+        return remember_secret(value)
     if os.name != "nt":
         return ""
     try:
@@ -184,7 +196,7 @@ def unprotect_secret(value):
             raise ctypes.WinError()
         raw = ctypes.string_at(out_blob.pbData, out_blob.cbData)
         ctypes.windll.kernel32.LocalFree(out_blob.pbData)
-        return raw.decode("utf-8")
+        return remember_secret(raw.decode("utf-8"))
     except Exception:
         return ""
 
@@ -1013,9 +1025,10 @@ class BusinessService:
                               ORDER BY id""")
         inserted=updated=skipped=0
         seen=set()
+        conflicts={r['option_id'] for r in self.db.query("SELECT option_id FROM products WHERE model<>'' GROUP BY option_id HAVING COUNT(DISTINCT model)>1")}
         for r in rows:
             oid=str(r['option_id'] or '').strip(); model=str(r['model'] or '').strip()
-            if not oid or not model or oid in seen:
+            if not oid or not model or oid in seen or oid in conflicts:
                 continue
             seen.add(oid)
             cur=self.db.one('SELECT model,source FROM option_model_map WHERE option_id=?',(oid,))
@@ -1039,7 +1052,7 @@ class BusinessService:
         r=db.one('SELECT model FROM option_model_map WHERE option_id=?',(oid,))
         if r and str(r['model'] or '').strip():
             return str(r['model']).strip()
-        r=db.one("SELECT model FROM products WHERE option_id=? AND COALESCE(TRIM(model),'')<>'' ORDER BY id LIMIT 1",(oid,))
+        r=db.one("SELECT MIN(model) AS model FROM products WHERE option_id=? AND COALESCE(TRIM(model),'')<>'' HAVING COUNT(DISTINCT model)=1",(oid,))
         if r and str(r['model'] or '').strip():
             model=str(r['model']).strip()
             db.conn.execute("INSERT OR REPLACE INTO option_model_map(option_id,model,source,updated_at) VALUES (?,?,?,CURRENT_TIMESTAMP)",(oid,model,'products'))
@@ -1122,43 +1135,15 @@ class BusinessService:
 
 
     def _infer_model_from_text(self, option_name='', product_name='', display_name='', db=None, examples=None):
-        """Conservative model inference. Returns (model, best_score, runner_up_score)."""
+        """Only an unambiguous full model token in the master may auto-link."""
         db=db or self.db
-        target=' '.join(str(x or '') for x in (option_name,product_name,display_name)).strip()
-        if not target:
-            return '',0.0,0.0
-        target_norm=self._model_match_norm(target)
-        target_spec=self._model_match_spec(target)
-        target_tokens=set(target_norm.split())
-        if not target_norm:
-            return '',0.0,0.0
-        examples=examples or self._build_model_match_examples(db)
-        best_by_model={}
-        for ex in examples:
-            if not self._model_match_compatible(target_spec,ex['spec']):
-                continue
-            cand_norm=ex['norm']; cand_tokens=set(cand_norm.split())
-            seq=difflib.SequenceMatcher(None,target_norm,cand_norm).ratio()
-            jac=len(target_tokens & cand_tokens)/max(1,len(target_tokens | cand_tokens))
-            l1,o1,a1,f1,c1=target_spec; l2,o2,a2,f2,c2=ex['spec']
-            score=0.45*seq + 0.35*jac
-            if l1 is not None and l2 is not None: score+=0.22
-            if o1 is not None and o2 is not None: score+=0.16
-            if a1 is not None and a2 is not None: score+=0.07
-            if c1 and c2: score+=0.05
-            score+=0.04*len((f1-{'일반','절전','연장'}) & (f2-{'일반','절전','연장'}))
-            if ex['source']=='product': score+=0.07
-            if ex['model'] not in best_by_model or score>best_by_model[ex['model']]:
-                best_by_model[ex['model']]=score
-        if not best_by_model:
-            return '',0.0,0.0
-        ranked=sorted(best_by_model.items(),key=lambda x:x[1],reverse=True)
-        model,best=ranked[0]; second=ranked[1][1] if len(ranked)>1 else 0.0
-        if best < 0.76:
-            return '',best,second
-        if len(ranked)>1 and best-second < 0.06 and best < 1.15:
-            return '',best,second
-        return model,best,second
+        text=' '.join(str(x or '') for x in (option_name,product_name,display_name))
+        candidates=[]
+        for r in db.query('SELECT model FROM model_master'):
+            model=str(r['model'] or '')
+            token=r'\s*'.join(re.escape(c) for c in pricing.normalized_model(model))
+            if token and re.search(r'(?<![A-Za-z0-9-])'+token+r'(?![A-Za-z0-9-])',text):candidates.append(model)
+        return (candidates[0],1.0,0.0) if len(candidates)==1 else ('',1.0 if candidates else 0.0,1.0 if candidates else 0.0)
 
 
     def _store_auto_model_mapping(self, db, option_id, model, source='auto-master'):
@@ -1261,8 +1246,9 @@ class BusinessService:
             'supply':find_col('공급가'), 'size':find_col('사이즈'), 'kc':find_col('전기안전인증'),
         }
         price_cols=[i for i,h in enumerate(norm) if i!=(ci['supply'] if ci['supply'] is not None else -1) and ('등록가' in h or '쿠폰미적용' in h or '쿠폰적용제외' in h or '쿠폰적용' in h)]
-        ci['coupang_price']=price_cols[0] if price_cols else None
-        ci['coupon_price']=price_cols[1] if len(price_cols)>1 else None
+        ci['coupang_price']=next((i for i,h in enumerate(norm) if '등록가' in h and ('쿠폰적용제외' in h or '쿠폰미적용' in h)),None)
+        ci['coupon_price']=next((i for i,h in enumerate(norm) if '쿠폰적용' in h and '제외' not in h),None)
+        if ci['coupang_price'] is None:raise ValueError('쿠폰 적용 제외 등록가 열을 확인할 수 없습니다. 단가표 헤더를 확인하세요.')
         carry={k:'' for k in ('status','category','product','package','pack_qty','supply','coupang_price','coupon_price','size','kc')}
         inserted=updated=skipped=seen_rows=0
         for row in ws.iter_rows(min_row=header_row+1,values_only=True):
@@ -1517,9 +1503,9 @@ class BusinessService:
 
 
     def _import_excel_products(self, ws):
-        rows=ws.iter_rows(values_only=True); headers=[self._excel_text(v) for v in next(rows)]; idx={h:i for i,h in enumerate(headers) if h}
+        rows=ws.iter_rows(values_only=True); headers=[self._excel_text(v) for v in next(rows)]; idx={self._norm_excel_header(h):i for i,h in enumerate(headers) if h}
         def val(row,name):
-            i=idx.get(name); return row[i] if i is not None and i<len(row) else None
+            i=idx.get(self._norm_excel_header(name)); return row[i] if i is not None and i<len(row) else None
         valid_management={'판매중','로켓그로스','품절','판매중지'}; valid_sale={'미확인','판매중','품절','판매중지'}
         category=''; carry={'product_name':'','display_name':'','registered_product_id':'','link':''}; inserted=updated=skipped=0
         has_ft='배송방식' in idx or '배송' in idx; has_mgmt='관리상태' in idx; has_sale='판매상태' in idx
@@ -1543,8 +1529,7 @@ class BusinessService:
             product_name=mapping['product_name'] or carry['product_name']; display_name=mapping['display_name'] or carry['display_name']; regid=mapping['registered_product_id'] or carry['registered_product_id']
             option_name=self._excel_text(val(row,'옵션명')); option_id=self._excel_text(val(row,'옵션 ID')); exposed_id=self._excel_text(val(row,'노출상품 ID')); gift=self._excel_text(val(row,'사은품'))
             sale=self._excel_number(val(row,'판매가'),None); coupon=self._excel_number(val(row,'쿠폰적용가'),None); map_price=self._excel_number(val(row,'지도가'),None); diff=self._excel_number(val(row,'지도가대비판매가'),None)
-            if diff is None and map_price is not None:
-                base=coupon if coupon not in (None,0) else sale; diff=(base-map_price) if base is not None else None
+            diff=pricing.price_diff(sale,coupon,map_price)
             note=self._excel_text(val(row,'비고')); link=mapping['link'] or carry['link']
             if exposed_id and option_id:
                 link=self._coupang_product_link(exposed_id,'',option_id)
@@ -1552,21 +1537,28 @@ class BusinessService:
                 link=''
             existing=None
             if option_id: existing=self.db.conn.execute('SELECT * FROM products WHERE option_id=? ORDER BY id LIMIT 1',(option_id,)).fetchone()
-            if existing is None and regid and option_name:
+            if existing is None and not option_id and regid and option_name:
                 existing=self.db.conn.execute("""SELECT * FROM products WHERE registered_product_id=? AND model=? AND option_name=? AND COALESCE(NULLIF(fulfillment_type,''),'판매자배송')=? ORDER BY id LIMIT 1""",(regid,model,option_name,fulfillment)).fetchone()
             if existing:
                 old=dict(existing); sale_status=explicit_sale or old.get('sale_status') or '미확인'
-                values={'category':category or old.get('category') or '','fulfillment_type':fulfillment or old.get('fulfillment_type') or '판매자배송','status':management or old.get('status') or '판매중','sale_status':sale_status,'model':model or old.get('model') or '','product_name':product_name or old.get('product_name') or '','display_name':display_name or old.get('display_name') or '','registered_product_id':regid or old.get('registered_product_id') or '','exposed_product_id':exposed_id or old.get('exposed_product_id') or '','option_name':option_name or old.get('option_name') or '','option_id':option_id or old.get('option_id') or '','gift':gift if gift!='' else (old.get('gift') or ''),'sale_price':sale if sale is not None else old.get('sale_price'),'coupon_price':coupon,'map_price':map_price if map_price is not None else old.get('map_price'),'price_diff':diff,'link':link or old.get('link') or '','note':note or old.get('note') or ''}
+                confirmed=self.db.one("SELECT model FROM option_model_map WHERE option_id=? AND source='manual'",(old.get('option_id'),))
+                if confirmed:model=confirmed['model']
+                exposed_id=old.get('exposed_product_id') or exposed_id
+                link=old.get('link') or link
+                values={'category':category or old.get('category') or '','fulfillment_type':fulfillment or old.get('fulfillment_type') or '판매자배송','status':management or old.get('status') or '판매중','sale_status':sale_status,'model':model or old.get('model') or '','product_name':product_name or old.get('product_name') or '','display_name':display_name or old.get('display_name') or '','registered_product_id':regid or old.get('registered_product_id') or '','exposed_product_id':exposed_id or old.get('exposed_product_id') or '','option_name':option_name or old.get('option_name') or '','option_id':option_id or old.get('option_id') or '','gift':gift if gift!='' else (old.get('gift') or ''),'sale_price':sale if sale is not None else old.get('sale_price'),'coupon_price':coupon if coupon is not None else old.get('coupon_price'),'map_price':map_price if map_price is not None else old.get('map_price'),'price_diff':diff,'link':link or old.get('link') or '','note':note or old.get('note') or ''}
+                values['price_diff']=pricing.price_diff(values['sale_price'],values['coupon_price'],values['map_price'])
                 changed=any(str(values[k] if values[k] is not None else '')!=str(old.get(k) if old.get(k) is not None else '') for k in values)
                 if changed:
                     self.db.conn.execute('''UPDATE products SET category=?,fulfillment_type=?,status=?,sale_status=?,model=?,product_name=?,display_name=?,registered_product_id=?,exposed_product_id=?,option_name=?,option_id=?,gift=?,sale_price=?,coupon_price=?,map_price=?,price_diff=?,link=?,note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?''',(values['category'],values['fulfillment_type'],values['status'],values['sale_status'],values['model'],values['product_name'],values['display_name'],values['registered_product_id'],values['exposed_product_id'],values['option_name'],values['option_id'],values['gift'],values['sale_price'],values['coupon_price'],values['map_price'],values['price_diff'],values['link'],values['note'],existing['id'])); updated+=1
                 else: skipped+=1
-                if exposed_id:
+                pricing.mark(self.db,existing['id'],'excel',**({'coupon_source':'excel'} if coupon is not None else {}),**({'map_source':'excel'} if map_price is not None else {}))
+                if exposed_id and exposed_id!=old.get('exposed_product_id'):
                     self._record_exposure(self.db,values['option_id'],old.get('seller_product_item_id',''),values['registered_product_id'],exposed_id,values['model'],values['option_name'],'excel-import',existing['id'])
                     if str(old.get('exposed_product_id') or '').strip() and str(old.get('exposed_product_id') or '').strip()!=str(exposed_id).strip():
                         self._record_product_event(self.db,'exposure_id',existing,old.get('exposed_product_id'),exposed_id,'excel-import')
             else:
                 cur=self.db.conn.execute('''INSERT INTO products(category,fulfillment_type,status,sale_status,model,product_name,display_name,registered_product_id,exposed_product_id,option_name,option_id,gift,sale_price,coupon_price,map_price,price_diff,link,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',(category,fulfillment,management,explicit_sale or '미확인',model,product_name,display_name,regid,exposed_id,option_name,option_id,gift,sale,coupon,map_price,diff,link,note)); inserted+=1
+                pricing.mark(self.db,cur.lastrowid,'excel',coupon_source='excel' if coupon is not None else '미수집',map_source='excel' if map_price is not None else '확인 필요')
                 if exposed_id: self._record_exposure(self.db,option_id,'',regid,exposed_id,model,option_name,'excel-import',cur.lastrowid)
         return {'inserted':inserted,'updated':updated,'skipped':skipped}
 
@@ -1921,8 +1913,8 @@ class BusinessService:
                     if existing:
                         # Model column must contain a real model number / vendor SKU only.
                         # Never fall back to sellerProductName/generalProductName.
-                        preserved_model = clean_existing_model(existing, product_name, display_name, detail.get('generalProductName'))
-                        final_model = model or preserved_model or sibling_model
+                        preserved_model = str(existing['model'] or '').strip()
+                        final_model = self._resolve_model_for_option(str(vendor_item or ''),db) or preserved_model or pricing.exact_model(db,model)
                         final_category = (self._usable_internal_category(existing['category'])
                                           or sibling_category or self._usable_internal_category(category))
                         existing_pid = str(existing['exposed_product_id'] or '').strip()
@@ -1934,12 +1926,10 @@ class BusinessService:
                         link = self._coupang_product_link(final_product_id, item_id, vendor_item)
                         final_link = str(existing['link'] or '').strip() or link
                         final_gift = existing['gift'] if existing['gift'] not in (None, '') else sibling_gift
-                        final_coupon = existing['coupon_price'] if existing['coupon_price'] is not None else sibling_coupon
-                        final_map = existing['map_price'] if existing['map_price'] not in (None, 0) else sibling_map
+                        final_coupon = existing['coupon_price']
+                        final_map = existing['map_price']
                         effective_sale = sale_price if sale_price is not None else existing['sale_price']
-                        final_diff = existing['price_diff']
-                        if effective_sale is not None and final_map is not None:
-                            final_diff = effective_sale - final_map
+                        final_diff = pricing.price_diff(effective_sale, final_coupon, final_map)
                         final_status = str(existing['status'] or ('로켓그로스' if fulfillment_type=='로켓그로스' else '판매중'))
                         db.conn.execute('''UPDATE products SET category=?,fulfillment_type=?,status=?,model=?,product_name=?,display_name=?,registered_product_id=?,exposed_product_id=?,option_name=?,option_id=?,seller_product_item_id=?,item_id=?,gift=?,sale_price=COALESCE(?,sale_price),coupon_price=?,map_price=?,price_diff=?,link=?,updated_at=CURRENT_TIMESTAMP WHERE id=?''',
                                         (final_category, fulfillment_type, final_status, final_model, product_name, display_name, seller_id, final_product_id, option_name, str(vendor_item or option_id or ''), str(seller_item or ''), str(item_id or ''), final_gift, sale_price, final_coupon, final_map, final_diff, final_link, existing['id']))
@@ -1953,18 +1943,17 @@ class BusinessService:
                     else:
                         # A Rocket Growth row is another fulfillment channel for the same option.
                         # Inherit our internal management fields from the marketplace/manual sibling.
-                        final_model = model or sibling_model
+                        final_model = self._resolve_model_for_option(str(vendor_item or ''),db) or pricing.exact_model(db,model)
                         final_category = sibling_category or self._usable_internal_category(category)
                         final_product_id = product_id
                         exposure_source = 'api-item' if product_id else ''
                         link = self._coupang_product_link(final_product_id, item_id, vendor_item)
                         final_gift = sibling_gift
-                        final_coupon = sibling_coupon
-                        final_map = sibling_map
-                        final_diff = None
-                        if sale_price is not None and final_map is not None:
-                            final_diff = sale_price - final_map
-                        note = '쿠팡 API 자동등록' + (' (로켓그로스)' if fulfillment_type == '로켓그로스' else '')
+                        final_coupon = None
+                        delivery = source.get('deliveryChargeType') or (detail.get('deliveryChargeType') if fulfillment_type=='판매자배송' else None)
+                        base_map,final_map,map_source = pricing.new_guide(db,final_model,delivery)
+                        final_diff = pricing.price_diff(sale_price,final_coupon,final_map)
+                        note = '지도가: '+map_source+' / 기본='+str(base_map)+' / 배송='+str(delivery)+' / 쿠팡 API 자동등록' + (' (로켓그로스)' if fulfillment_type == '로켓그로스' else '')
                         if not final_model:
                             note += ' / 모델번호·판매자상품코드 미등록'
                         cur = db.conn.execute('''INSERT INTO products(category,fulfillment_type,status,model,product_name,display_name,registered_product_id,exposed_product_id,option_name,option_id,seller_product_item_id,item_id,gift,sale_price,coupon_price,map_price,price_diff,link,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
@@ -1974,10 +1963,14 @@ class BusinessService:
                                                   seller_id, final_product_id, final_model, option_name, exposure_source, cur.lastrowid)
                         inserted += 1
                         LOGGER.info("상품 신규 channel=%s sellerProductId=%s option=%s vendorItemId=%s sellerProductItemId=%s productId=%s listProductId=%s finalProductId=%s", channel, seller_id, option_name, vendor_item, seller_item, product_id, list_product_id, final_product_id)
+                    if not existing:
+                        pricing.mark(db,cur.lastrowid,'api',map_source=map_source,base_map=base_map,delivery_type=delivery,coupon_source='미수집')
                     image_url = rocket_inventory.product_image_url(item)
                     if image_url:
                         db.conn.execute('UPDATE products SET image_url=? WHERE id=?',
                                         (image_url, existing['id'] if existing else cur.lastrowid))
+        for row in db.query("SELECT * FROM products WHERE COALESCE(model,'')='' AND COALESCE(option_id,'')<>''"):
+            db.conn.execute("INSERT OR IGNORE INTO unmatched_options(option_id,option_name,product_name,registered_product_id) VALUES (?,?,?,?)",(row['option_id'],row['option_name'],row['product_name'],row['registered_product_id']))
         db.conn.commit()
         # Do not delete another option merely because its seller-item ID/name matches.
         return inserted, updated, sorted(fallback_option_ids)
@@ -2050,8 +2043,6 @@ class BusinessService:
             if rows:
                 for row in rows:
                     current_model = str(row['model'] or '').strip(); row_note = str(row['note'] or '')
-                    if row_note.startswith('쿠팡 API') and current_model and current_model in {name, str(row['product_name'] or '').strip(), str(row['display_name'] or '').strip()}:
-                        current_model = ''
                     db.conn.execute(
                         """UPDATE products SET
                            model=?,
@@ -2334,3 +2325,18 @@ class BusinessService:
         )
         return {'ok':not errors and not sale_status_result.get('errors',0) and not warnings,
                 'text':f'상품 {len(details)}개 · 상세 오류 {len(errors)}개 · 판매상태 오류 {sale_status_result.get("errors",0)}개' + (' · '+', '.join(warnings) if warnings else '')}
+
+
+def migrate_legacy_secrets(path):
+    """Caller creates SQLite backup first. No partial key replacement."""
+    conn=sqlite3.connect(path)
+    try:
+        with conn:
+            for key,value in conn.execute("SELECT key,value FROM settings WHERE key IN ('api_access_key_enc','api_secret_key_enc')").fetchall():
+                if not value or value.startswith('dpapi:'):continue
+                plain=unprotect_secret(value)
+                if not plain:raise ValueError('기존 키를 해독하지 못했습니다. 저장된 키는 유지됩니다.')
+                encrypted=protect_secret(plain)
+                if unprotect_secret(encrypted)!=plain:raise ValueError('API 키 암호화 검증에 실패했습니다. 기존 키는 유지됩니다.')
+                conn.execute('UPDATE settings SET value=? WHERE key=?',(encrypted,key))
+    finally:conn.close()
