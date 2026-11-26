@@ -1,4 +1,8 @@
 """Option-level link evidence must never borrow an ID from another option/channel."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 from copy import deepcopy
 from types import SimpleNamespace
 from unittest import TestCase

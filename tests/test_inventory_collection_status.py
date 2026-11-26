@@ -1,4 +1,8 @@
 """User-visible sales distinguish a collected zero from incomplete date coverage."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import csv
 from datetime import timedelta
 from pathlib import Path

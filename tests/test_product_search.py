@@ -1,4 +1,8 @@
 """Keep all F5 product fields consistent between database and in-memory views."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import sqlite3
 import sys
 from pathlib import Path

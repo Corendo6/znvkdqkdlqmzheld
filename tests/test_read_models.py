@@ -1,4 +1,8 @@
 """Shared projections keep cache revisions, raw API totals, and precedence intact."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import sqlite3
 import sys
 import tempfile

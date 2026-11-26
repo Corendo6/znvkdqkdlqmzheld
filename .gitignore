@@ -24,3 +24,5 @@ venv/
 node_modules/
 web-session.json
 web-server.lock
+build-web/
+dist-web/

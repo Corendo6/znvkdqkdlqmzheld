@@ -1,4 +1,8 @@
 """Sync orchestration regressions: isolated SQLite stores, no GUI or network."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import ast
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -72,7 +76,7 @@ class SyncQueryIntegrationTests(unittest.TestCase):
             api_sales_to=SimpleNamespace(get=lambda: self.last),
             _set_api_status=Mock(), _update_api_controls=Mock(), api_queue=self.events,
             _sync_product_data=Mock(return_value={'ok': True, 'text': 'products saved'}))
-        source = Path(__file__).resolve().parents[1] / 'coupang_manager.pyw'
+        source = Path(__file__).resolve().parents[1] / 'legacy_backup' / 'coupang_manager.pyw'
         tree = ast.parse(source.read_text(encoding='utf-8-sig'))
         cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'CoupangManager')
         method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'api_sync_all')
@@ -178,7 +182,7 @@ class SyncQueryIntegrationTests(unittest.TestCase):
 
 class ProductDetailBoundaryTests(unittest.TestCase):
     def setUp(self):
-        source = Path(__file__).resolve().parents[1] / 'coupang_manager.pyw'
+        source = Path(__file__).resolve().parents[1] / 'legacy_backup' / 'coupang_manager.pyw'
         tree = ast.parse(source.read_text(encoding='utf-8-sig'))
         cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'CoupangManager')
         method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_sync_product_data')

@@ -1,4 +1,8 @@
 """Daily commits survive failed requests and retain unknown versus confirmed zero."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import sqlite3
 import sys
 import unittest

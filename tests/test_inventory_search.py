@@ -1,4 +1,8 @@
 """F5 inventory fields share the same filters in the basic and spreadsheet views."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import unittest
 import test_inventory_performance as inventory_tests
 

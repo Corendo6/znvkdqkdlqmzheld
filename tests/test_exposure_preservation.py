@@ -1,4 +1,8 @@
 """Exposure repair uses exact options and preserves existing ledgers and links."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import ast
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import exposure_lookup
 import rocket_inventory
 
-SOURCE = Path(__file__).resolve().parents[1] / 'coupang_manager.pyw'
+SOURCE = Path(__file__).resolve().parents[1] / 'legacy_backup' / 'coupang_manager.pyw'
 tree = ast.parse(SOURCE.read_text(encoding='utf-8-sig'))
 original = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'CoupangManager')
 names = {'_merge_api_products', '_apply_revenue_exposure_map', '_resolved_product_link',

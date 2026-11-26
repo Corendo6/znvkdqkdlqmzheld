@@ -1,4 +1,8 @@
 """Exercise real UI handler methods without importing or opening the Tk app."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import ast
 import sys
 import unittest
@@ -11,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rocket_sales
 
 
-SOURCE = Path(__file__).resolve().parents[1] / 'coupang_manager.pyw'
+SOURCE = Path(__file__).resolve().parents[1] / 'legacy_backup' / 'coupang_manager.pyw'
 TREE = ast.parse(SOURCE.read_text(encoding='utf-8-sig'))
 APP_CLASS = next(node for node in TREE.body if isinstance(node, ast.ClassDef) and node.name == 'CoupangManager')
 HANDLERS = {'sync_recent_daily_sales', 'api_sync_all', '_credentials_from_db',

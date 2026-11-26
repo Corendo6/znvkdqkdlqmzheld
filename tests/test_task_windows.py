@@ -1,4 +1,8 @@
 """Task windows remain independent of selection, page changes and close order."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import ast
 from collections import defaultdict
 from pathlib import Path
@@ -10,7 +14,7 @@ from unittest.mock import Mock
 import window_tools
 from test_f5_search import SearchApp
 
-SOURCE=Path(__file__).resolve().parents[1]/'coupang_manager.pyw'
+SOURCE=Path(__file__).resolve().parents[1]/'legacy_backup'/'coupang_manager.pyw'
 nodes=ast.parse(SOURCE.read_text(encoding='utf-8-sig')).body
 app=next(n for n in nodes if isinstance(n,ast.ClassDef) and n.name=='CoupangManager')
 scope=dict(tk=tk,ttk=ttk,window_tools=window_tools,APP_NAME='Test',money=str,webbrowser=Mock())

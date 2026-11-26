@@ -1,4 +1,8 @@
 """Shared retry budgets and run-scoped history pages, with no live requests."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import ast
 from datetime import date, datetime, timedelta
 import hashlib
@@ -21,7 +25,7 @@ import api_query
 import revenue_exposure
 
 
-source = Path(__file__).resolve().parents[1] / 'coupang_manager.pyw'
+source = Path(__file__).resolve().parents[1] / 'legacy_backup' / 'coupang_manager.pyw'
 classes = [node for node in ast.parse(source.read_text(encoding='utf-8-sig')).body
            if isinstance(node, ast.ClassDef)
            and node.name in ('CoupangAPI', 'CoupangAPIError', 'CoupangAPICancelled')]

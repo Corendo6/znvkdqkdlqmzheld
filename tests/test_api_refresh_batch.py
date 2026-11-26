@@ -1,4 +1,8 @@
 """API progress must not trigger duplicate redraws or hide partial saves."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import ast
 from pathlib import Path
 import queue
@@ -7,7 +11,7 @@ import unittest
 from unittest.mock import Mock
 
 
-source = Path(__file__).resolve().parents[1] / 'coupang_manager.pyw'
+source = Path(__file__).resolve().parents[1] / 'legacy_backup' / 'coupang_manager.pyw'
 app_class = next(node for node in ast.parse(source.read_text(encoding='utf-8-sig')).body
                  if isinstance(node, ast.ClassDef) and node.name == 'CoupangManager')
 method = next(node for node in app_class.body

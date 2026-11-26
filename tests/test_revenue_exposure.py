@@ -1,4 +1,8 @@
 """Safe seven-day revenue windows and exact per-option ID evidence."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 from datetime import date, timedelta
 from types import SimpleNamespace
 import unittest

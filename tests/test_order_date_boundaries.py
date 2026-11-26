@@ -1,4 +1,8 @@
 """Observed UTC/end-exclusive API dates must cover complete Korean payment days."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys

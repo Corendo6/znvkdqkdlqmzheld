@@ -1,103 +1,128 @@
-"""Read-only first migration stage. Never initialize/migrate the production DB."""
-import ast
-import os
-import sqlite3
+"""FastAPI routes for the single local web application."""
+import csv, io, re, secrets, sqlite3
 from pathlib import Path
-from types import SimpleNamespace
-from contextlib import closing
-
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import JSONResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-import secrets
-
-ROOT = Path(__file__).resolve().parent.parent
-
-
-def legacy_dashboard():
-    # Explicit compatibility boundary: reuse these read-only legacy methods,
-    # without importing the Tk module (which creates directories and logging).
-    names = {'multitap_only_enabled', '_multitap_text_clause', '_multitap_product_clause',
-             '_visible_product_rows', '_product_event_rows', '_exposure_option_key',
-             '_exposure_history_map', '_refresh_product_dashboard_cards'}
-    parsed = ast.parse((ROOT/'coupang_manager.pyw').read_text(encoding='utf-8-sig'))
-    cls = next(n for n in parsed.body if isinstance(n, ast.ClassDef) and n.name == 'CoupangManager')
-    methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in names]
-    if {n.name for n in methods} != names:
-        raise RuntimeError('기존 상품 현황 코드와 웹 버전의 호환성을 확인하세요.')
-    module = ast.Module(body=[ast.ClassDef(name='Dashboard', bases=[], keywords=[], body=methods, decorator_list=[])], type_ignores=[])
-    namespace = {}
-    exec(compile(ast.fix_missing_locations(module), '<legacy-dashboard>', 'exec'), namespace)
-    return namespace['Dashboard']
-
-
-class ReadDB:
-    def __init__(self, conn): self.conn = conn
-    def query(self, sql, params=()): return self.conn.execute(sql, params).fetchall()
-    def setting(self, key, default=''):
-        row = self.conn.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
-        return row[0] if row else default
-
-
-def snapshot(db_path, include_ack=False):
-    with closing(sqlite3.connect(Path(db_path).resolve().as_uri()+'?mode=ro', uri=True, timeout=3)) as conn:
-        conn.row_factory = sqlite3.Row
-        conn.execute('PRAGMA query_only=ON')
-        conn.execute('BEGIN')
-        view = legacy_dashboard()()
-        view.db = ReadDB(conn)
-        counts = {}
-        keys = ['total','selling','soldout','stopped','api_errors','rocket','missing_exposure',
-                'missing_status','missing_model','history_changed','exposure_alerts','status_alerts']
-        view.product_dashboard_card_vars = {key: SimpleNamespace(set=lambda value,k=key: counts.update({k:int(value)})) for key in keys}
-        view._refresh_product_dashboard_cards()
-        fields = ['id','product_name','option_name','option_id','model','registered_product_id',
-                  'exposed_product_id','fulfillment_type','sale_status']
-        products = [{key:r[key] for key in fields} for r in view._visible_product_rows()]
-        events = [dict(r) for r in view._product_event_rows(include_ack=include_ack, limit=500)]
-        # Explicit whitelist: never serialize settings, API responses or credentials.
-        event_fields = ['id','event_type','option_id','option_name','model','old_value','new_value','created_at','acknowledged_at']
-        return {'counts':counts,'products':products,'events':[{k:r.get(k) for k in event_fields} for r in events],
-                'multitap_only':view.multitap_only_enabled(),
-                'product_sync':view.db.setting('api_last_sync','없음'),
-                'status_sync':view.db.setting('api_last_sale_status_sync','없음'),
-                'sync_errors':view.db.setting('api_last_sync_errors','0')}
+from starlette.concurrency import run_in_threadpool
+from service import Application, core, finite
 
 
 def create_app(db_path, token, shutdown=None):
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1','localhost','testserver'])
-
+    app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+    svc=Application(db_path);app.state.service=svc
+    app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','testserver'])
     @app.middleware('http')
-    async def security(request: Request, call_next):
+    async def security(request,call_next):
         if request.url.path.startswith('/api/'):
-            if not secrets.compare_digest(request.headers.get('authorization',''), 'Bearer '+token):
-                return JSONResponse({'detail':'실행 아이콘으로 다시 열어 주세요.'}, status_code=401)
-            origin = request.headers.get('origin')
-            if origin and origin != str(request.base_url).rstrip('/'):
-                return JSONResponse({'detail':'허용되지 않은 접근입니다.'}, status_code=403)
-        response = await call_next(request)
-        response.headers['Cache-Control'] = 'no-store'
-        response.headers['X-Content-Type-Options'] = 'nosniff'
-        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+            if not secrets.compare_digest(request.headers.get('authorization',''),'Bearer '+token):
+                return JSONResponse({'detail':'실행 아이콘으로 다시 열어 주세요.'},status_code=401)
+            origin=request.headers.get('origin')
+            if origin and origin!=str(request.base_url).rstrip('/'):
+                return JSONResponse({'detail':'허용되지 않은 접근입니다.'},status_code=403)
+        response=await call_next(request)
+        response.headers['Cache-Control']='no-store'
+        response.headers['X-Content-Type-Options']='nosniff'
+        response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.coupangcdn.com; connect-src 'self'; frame-ancestors 'none'"
         return response
-
+    @app.exception_handler(ValueError)
+    async def invalid(request,exc):return JSONResponse({'detail':str(exc)},status_code=400)
+    @app.exception_handler(sqlite3.Error)
+    async def db_error(request,exc):
+        core.LOGGER.error('웹 DB 오류: %s',exc)
+        return JSONResponse({'detail':'자료를 저장하거나 읽지 못했습니다. 새로고침 후 확인하세요.'},status_code=409)
     @app.get('/health')
-    def health(): return {'app':'coupang-local-web','version':'0.6.0-preview'}
-
+    def health():return {'app':'coupang-local-web','version':'0.6.0'}
     @app.get('/api/dashboard')
-    def dashboard(include_ack: bool=False):
-        try: return snapshot(db_path, include_ack)
-        except (sqlite3.Error, OSError, RuntimeError):
-            return JSONResponse({'detail':'저장 자료를 읽을 수 없습니다. 기존 앱의 DB 경로와 버전을 확인하세요.'}, status_code=503)
-
+    def dashboard(include_ack:bool=False):return svc.dashboard(include_ack)
+    @app.get('/api/rows/{table}')
+    def rows(table:str):return svc.rows(table)
+    @app.get('/api/products/fields')
+    def fields():
+        with svc.connection() as (db,s):return s.product_fields()
+    @app.get('/api/products/{row_id}/history')
+    def history(row_id:int):return svc.history(row_id)
+    @app.post('/api/products')
+    def product(body:dict):return svc.save_product(body)
+    @app.post('/api/delete/{table}')
+    def delete(table:str,body:dict):return svc.delete(table,body.get('items',[]))
+    @app.post('/api/events/acknowledge')
+    def ack(body:dict):return svc.acknowledge(body.get('ids',[]))
+    @app.get('/api/inventory')
+    def inventory():return svc.inventory()
+    @app.post('/api/inventory/pending')
+    def pending(body:dict):return svc.pending(body)
+    @app.post('/api/inbounds')
+    def inbound(body:dict):return svc.inbound(body)
+    @app.get('/api/margin')
+    def margin():return svc.margin()
+    @app.post('/api/margin/profile')
+    def profile(body:dict):return svc.profile(body)
+    @app.post('/api/margin/calculate')
+    def calculate(body:dict):
+        sale,cost,ship,inbound,comm=[finite(body.get(k,0),False) for k in ('sale','cost','shipping','inout','commission')]
+        if comm>100:raise ValueError('수수료는 0~100%입니다.')
+        factor=1-comm*1.1/100;settlement=round(sale*factor)
+        logistics=(inbound+ship)*1.1 if body.get('method')=='로켓그로스' else ship
+        margin=settlement-cost-logistics
+        return dict(settlement=settlement,logistics=logistics,margin=margin,rate=margin/sale*100 if sale else 0,factor=factor)
+    @app.post('/api/mapping/{action}')
+    def mapping(action:str,body:dict):
+        if action not in ('auto','rebuild','assign'):raise ValueError('허용되지 않은 작업입니다.')
+        return svc.mapping(action,body)
+    @app.get('/api/sales/coverage')
+    def coverage():return svc.coverage()
+    @app.get('/api/sales/compare')
+    def compare(base:str,previous:str):return svc.compare(base,previous)
+    @app.post('/api/sales')
+    def sale(body:dict):return svc.sale(body)
+    @app.get('/api/settings')
+    def settings():return svc.settings()
+    @app.post('/api/settings')
+    def save_settings(body:dict):return svc.save_settings(body)
+    @app.get('/api/jobs')
+    def job():return svc.job_status()
+    @app.post('/api/jobs')
+    def start(body:dict):return svc.start_sync(body)
+    @app.post('/api/jobs/cancel')
+    def cancel():svc.cancel_event.set();return {'cancelled':True}
+    @app.post('/api/backup')
+    def backup():return FileResponse(svc.backup(),filename='coupang_manager_backup.db',media_type='application/octet-stream')
+    @app.post('/api/reset')
+    def reset(body:dict):return svc.reset(body.get('confirmation'))
+    @app.post('/api/local/{kind}')
+    def open_local(kind:str):return svc.open_local(kind)
+    @app.get('/api/export/{table}')
+    def export(table:str):
+        rows=svc.inventory() if table=='inventory' else svc.margin() if table=='margin' else svc.rows(table,export=True)
+        buf=io.StringIO(newline='');writer=csv.writer(buf)
+        cols=[k for k in rows[0] if not k.startswith('_') and k not in ('gross','search_product')] if rows else []
+        writer.writerow(cols)
+        def cell(v):return "'"+v if isinstance(v,str) and v.lstrip().startswith(('=','+','-','@')) else v
+        writer.writerows([[cell(r.get(k)) for k in cols] for r in rows])
+        return Response(buf.getvalue().encode('utf-8-sig'),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="{table}.csv"'})
+    @app.post('/api/import/{kind}')
+    async def import_file(kind:str,request:Request,filename:str='upload.xlsx',day:str='',year:int=2026,sheets:str='',allow_duplicates:bool=False):
+        if kind not in ('daily','models','workbook','csv'):raise ValueError('가져오기 형식을 확인하세요.')
+        content=bytearray()
+        async for part in request.stream():
+            content.extend(part)
+            if len(content)>50*1024*1024:raise HTTPException(413,'파일은 50MB 이하입니다.')
+        return await run_in_threadpool(svc.import_file,kind,bytes(content),filename,day,year,sheets.split('|') if sheets else None,allow_duplicates)
+    @app.get('/api/logs')
+    def logs():
+        if not core.LOG_FILE.exists():return {'text':'로그가 없습니다.'}
+        text='\n'.join(core.LOG_FILE.read_text(encoding='utf-8',errors='replace').splitlines()[-250:])
+        with svc.connection() as (db,s):
+            for key in ('api_access_key_enc','api_secret_key_enc'):
+                secret=core.unprotect_secret(db.setting(key))
+                if secret:text=text.replace(secret,'[숨김]')
+        return {'text':re.sub(r'(?i)(authorization|secret[_ -]?key|access[_ -]?key)[^\n]*',r'\1: [숨김]',text)}
     @app.post('/api/shutdown')
     def stop():
-        if shutdown is None:
-            return JSONResponse({'detail':'이 실행 모드에서는 종료할 수 없습니다.'},status_code=409)
-        shutdown()
-        return {'stopping':True}
-
-    app.mount('/', StaticFiles(directory=Path(__file__).parent/'static', html=True), name='ui')
+        if svc.job['busy']:raise ValueError('조회 작업을 취소한 후 종료하세요.')
+        if shutdown:shutdown()
+        return {'stopping':bool(shutdown)}
+    app.mount('/',StaticFiles(directory=Path(__file__).parent/'static',html=True),name='ui')
     return app

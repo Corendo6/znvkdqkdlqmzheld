@@ -1,4 +1,8 @@
 """Window checks against an isolated database, without API calls."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import sys
 import sqlite3
 import tkinter as tk

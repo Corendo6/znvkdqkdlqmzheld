@@ -1,4 +1,8 @@
 """Startup restores exact saved links without running slow name inference."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import ast
 from pathlib import Path
 import sqlite3
@@ -13,7 +17,7 @@ import rocket_sales
 from test_daily_sales import MemoryDB
 
 
-SOURCE = Path(__file__).resolve().parents[1] / 'coupang_manager.pyw'
+SOURCE = Path(__file__).resolve().parents[1] / 'legacy_backup' / 'coupang_manager.pyw'
 APP = next(node for node in ast.parse(SOURCE.read_text(encoding='utf-8-sig')).body
            if isinstance(node, ast.ClassDef) and node.name == 'CoupangManager')
 NAMES = {'_startup_model_repair', '_auto_repair_model_links', '_auto_link_missing_models',

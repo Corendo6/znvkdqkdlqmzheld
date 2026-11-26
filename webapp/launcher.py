@@ -1,4 +1,5 @@
 """Single-PC launcher; loopback only, snapshot backup before first web use."""
+from contextlib import closing
 import json
 import os
 import secrets
@@ -27,7 +28,7 @@ def open_browser(url):
         ('LOCALAPPDATA','Google/Chrome/Application/chrome.exe')]]
     for executable in candidates:
         if executable.is_file():
-            subprocess.Popen([str(executable), '--new-window', url])
+            subprocess.Popen([str(executable), '--new-window', '--window-size=1600,900', url])
             return
     webbrowser.open(url)
 
@@ -54,11 +55,11 @@ def main():
                         open_browser(f'http://127.0.0.1:{PORT}/#session='+state['token']); return
             except (OSError,ValueError,KeyError): time.sleep(.25)
         raise RuntimeError('웹 서버 시작 중입니다. 잠시 후 다시 실행하세요.')
-    if not DB.is_file(): raise FileNotFoundError('기존 프로그램의 DB를 찾을 수 없습니다. 기존 앱을 먼저 실행하세요.')
+    if not DB.is_file(): raise FileNotFoundError('기존 DB를 찾을 수 없습니다. %APPDATA%\\CoupangManager 폴더에 백업 DB를 복원한 후 실행하세요.')
     backups = HOME/'backups'; backups.mkdir(exist_ok=True)
     backup = backups/('before-web-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.db')
-    with sqlite3.connect(DB.resolve().as_uri()+'?mode=ro',uri=True) as source:
-        with sqlite3.connect(backup) as dest: source.backup(dest)
+    with closing(sqlite3.connect(DB.resolve().as_uri()+'?mode=ro',uri=True)) as source:
+        with closing(sqlite3.connect(backup)) as dest: source.backup(dest)
     token = secrets.token_urlsafe(32)
     url=f'http://127.0.0.1:{PORT}'
     STATE.write_text(json.dumps({'token':token}),encoding='utf-8')

@@ -1,4 +1,8 @@
 """Field searches follow a sale's actual option and preserve existing visibility rules."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import ast
 from datetime import timedelta
 from pathlib import Path
@@ -14,7 +18,7 @@ import window_tools
 import rocket_sales
 
 
-SOURCE = Path(__file__).resolve().parents[1] / 'coupang_manager.pyw'
+SOURCE = Path(__file__).resolve().parents[1] / 'legacy_backup' / 'coupang_manager.pyw'
 APP = next(n for n in ast.parse(SOURCE.read_text(encoding='utf-8-sig')).body
            if isinstance(n, ast.ClassDef) and n.name == 'CoupangManager')
 NAMES = {'refresh_sales', 'refresh_model_master', 'run_search'}

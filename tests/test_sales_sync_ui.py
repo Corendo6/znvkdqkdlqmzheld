@@ -1,4 +1,8 @@
 """Run the UI synchronization worker with a real temporary ledger, no network/Tk."""
+
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.append(str(_Path(__file__).resolve().parents[1]/'legacy_backup'))
 import ast
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -117,7 +121,7 @@ class WorkerCollectionTests(unittest.TestCase):
 
 class CollectionStatusLifetimeTests(unittest.TestCase):
     def test_idle_api_status_does_not_hide_collection_completeness(self):
-        path = Path(__file__).resolve().parents[1] / 'coupang_manager.pyw'
+        path = Path(__file__).resolve().parents[1] / 'legacy_backup' / 'coupang_manager.pyw'
         app_class = next(n for n in ast.parse(path.read_text(encoding='utf-8-sig')).body
                          if isinstance(n, ast.ClassDef) and n.name == 'CoupangManager')
         method = next(n for n in app_class.body if isinstance(n, ast.FunctionDef)
