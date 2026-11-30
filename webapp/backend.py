@@ -37,7 +37,7 @@ def create_app(db_path, token, shutdown=None):
     @app.get('/api/dashboard')
     def dashboard(include_ack:bool=False):return svc.dashboard(include_ack)
     @app.get('/api/rows/{table}')
-    def rows(table:str):return svc.rows(table)
+    def rows(table:str,export:bool=False):return svc.rows(table,export=export)
     @app.get('/api/products/fields')
     def fields():
         with svc.connection() as (db,s):return s.product_fields()

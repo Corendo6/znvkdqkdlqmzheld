@@ -105,7 +105,7 @@ class Application:
         """Search catalog IDs without assigning another option's IDs to a ledger row."""
         by_option={};by_model={}
         mappings=core.read_models.option_models(db.conn)
-        fields=('model','product_name','display_name','option_name','option_id','registered_product_id','exposed_product_id')
+        fields=('model','product_name','display_name','option_name','option_id','registered_product_id','exposed_product_id','seller_product_item_id','external_sku_id')
         for p in db.query('SELECT * FROM products'):
             oid=str(p['option_id'] or '').strip();model=str(p['model'] or mappings.get(oid,'')).strip()
             if oid:by_option.setdefault(oid,[]).append(p)
@@ -113,7 +113,7 @@ class Application:
         for row in rows:
             oid=str(row.get('option_id') or '').strip()
             related=by_option.get(oid,[]) if oid else by_model.get(str(row.get('model') or '').strip(),[])
-            row['_search_fields']={k:' '.join(dict.fromkeys([str(row.get(k) or ''),*[str(p[k] or '') for p in related]])) for k in fields}
+            row['_search_fields']={k:' '.join(dict.fromkeys([str(row.get(k) or ''),*[str(dict(p).get(k) or '') for p in related]])) for k in fields}
             row['_search_fields']['other']=' '.join(str(v or '') for k,v in row.items() if not k.startswith('_'))
 
     def dashboard(self,include_ack=False):
@@ -167,7 +167,8 @@ class Application:
         with self.connection() as (db,s):
             row=db.one('SELECT * FROM products WHERE id=?',(row_id,))
             if not row:raise ValueError('상품이 없습니다.')
-            return {'exposure':[dict(r) for r in s._exposure_history_rows(row)],
+            return {'product':dict(core.pricing.enrich(db,row),_version=fingerprint(row)),
+                    'exposure':[dict(r) for r in s._exposure_history_rows(row)],
                     'events':[dict(r) for r in db.query('SELECT * FROM product_events WHERE product_row_id=? ORDER BY id DESC',(row_id,))],
                     'link':s._resolved_product_link(row)}
 
