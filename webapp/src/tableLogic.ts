@@ -1,5 +1,5 @@
 import type { Row } from './tableTypes';
-export const numericKeys = new Set(['sale_price', 'coupon_price', 'effective_price', 'map_price', 'price_diff', 'api_stock_quantity', 'stock', 'pending', 'recommended', 'days', 'yesterday', 'last7', 'sales_30', 'gap7', 'sale', 'cost', 'logistics', 'commission', 'settlement', 'margin', 'margin_rate', 'quantity', 'orders', 'revenue', 'supply_price', 'coupang_price', 'pack_qty', 'min_price', 'max_price', 'shipping_current', 'inout_current', 'shipping_regular', 'inout_regular', 'previous_quantity', 'quantity_delta', 'previous_revenue', 'revenue_delta']);
+export const numericKeys = new Set(['base_quantity', 'base_revenue', 'sale_price', 'coupon_price', 'effective_price', 'map_price', 'price_diff', 'api_stock_quantity', 'stock', 'pending', 'recommended', 'days', 'yesterday', 'last7', 'sales_30', 'gap7', 'sale', 'cost', 'logistics', 'commission', 'settlement', 'margin', 'margin_rate', 'quantity', 'orders', 'revenue', 'supply_price', 'coupang_price', 'pack_qty', 'min_price', 'max_price', 'shipping_current', 'inout_current', 'shipping_regular', 'inout_regular', 'previous_quantity', 'quantity_delta', 'previous_revenue', 'revenue_delta']);
 export const empty = (v: any) => v === null || v === undefined || v === '' || ['—', '미수집', '미확인', '확인 필요'].includes(v);
 export function compareValues(a: any, b: any, key: string): number {
     if (empty(a) || empty(b))
@@ -39,8 +39,12 @@ export function groupedProducts(rows: Row[], query = '', field = '') {
 }
 export function exportKeys(rows: Row[], preferred: string[]) { return [...new Set([...preferred, ...rows.flatMap(r => Object.keys(r))])].filter(k => !k.startsWith('_') && !['gross', 'search_product'].includes(k)); }
 export function delimited(rows: Row[], keys: string[], labels: Record<string, string>, separator = '\t') {
-    const value = (v: any) => { let text = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); if (/^[\s]*[=+@-]/.test(text) && !/^-[\d.,]+$/.test(text))
-        text = "'" + text; return separator === ',' ? '"' + text.replaceAll('"', '""') + '"' : text.replace(/[\t\r\n]/g, ' '); };
+    const value = (v: any) => {
+        let text = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+        if (/^[\s]*[=+@-]/.test(text) && !/^-[\d.,]+$/.test(text))
+            text = "'" + text;
+        return separator === ',' ? '"' + text.replaceAll('"', '""') + '"' : text.replace(/[\t\r\n]/g, ' ');
+    };
     return [keys.map(k => value(labels[k] || k)).join(separator), ...rows.map(r => keys.map(k => value(r[k])).join(separator))].join('\r\n');
 }
 export function downloadCsv(rows: Row[], keys: string[], labels: Record<string, string>, name: string) { const blob = new Blob(['\ufeff' + delimited(rows, keys, labels, ',')], { type: 'text/csv;charset=utf-8' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }

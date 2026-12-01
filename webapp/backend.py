@@ -36,6 +36,10 @@ def create_app(db_path, token, shutdown=None):
     def health():return {'app':'coupang-local-web','version':core.VERSION}
     @app.get('/api/dashboard')
     def dashboard(include_ack:bool=False):return svc.dashboard(include_ack)
+    @app.get('/api/operations-dashboard')
+    def operations_dashboard():return svc.operations_dashboard()
+    @app.get('/api/product-candidates')
+    def product_candidates(option_id:str,method:str='로켓그로스'):return svc.product_candidates(option_id,method)
     @app.get('/api/rows/{table}')
     def rows(table:str,export:bool=False):return svc.rows(table,export=export)
     @app.get('/api/products/fields')

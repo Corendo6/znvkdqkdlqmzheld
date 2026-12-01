@@ -11,9 +11,9 @@ export function Dashboard({ ui, filter }: {
 }) {
     const [ack, setAck] = useState(false), [tab, setTab] = useState('products'), [local, setLocal] = useState(filter), [selected, setSelected] = useState<Row[]>([]);
     const { data, error } = useData('dashboard?include_ack=' + ack, ui.revision);
-    useEffect(() => { setLocal(filter); }, [filter]);
+    useEffect(() => { setLocal(filter === 'events' ? 'all' : filter); setTab(filter === 'events' ? 'events' : 'products'); }, [filter]);
     useEffect(() => setSelected([]), [data]);
-    const filtered = useMemo(() => (data?.products || []).filter((r: Row) => local === 'all' || (local === 'rocket' ? r.fulfillment_type === '로켓그로스' : local === 'missing' ? !r.exposed_product_id : local === 'model' ? !r.model : local === 'api_errors' ? r.sale_status_error : local === '미확인' ? !r.sale_status || r.sale_status === '미확인' : r.sale_status === local)), [data, local]);
+    const filtered = useMemo(() => (data?.products || []).filter((r: Row) => local === 'all' || (local === 'rocket' ? r.fulfillment_type === '로켓그로스' : local === 'missing' ? !r.exposed_product_id : local === 'model' ? !r.model : local === 'api_errors' ? r.sale_status_error : local === '미확인' ? !r.sale_status || r.sale_status === '미확인' : !r.sale_status_error && r.sale_status === local)), [data, local]);
     if (!data)
         return <Loading error={error}/>;
     return <><div className="cards">{[['total', '전체 옵션', 'all'], ['selling', '판매중', '판매중'], ['soldout', '품절', '품절'], ['rocket', '로켓그로스', 'rocket']].map(([k, n, f], i) => <button key={k} onClick={() => { setLocal(f); setTab('products'); }}><div className="card-head">{n}<span className={'tile tile' + i}><Package size={18}/></span></div><strong>{show(data.counts[k])}<small>개</small></strong><p>목록에서 확인<ArrowUpRight size={14}/></p></button>)}</div><div className="attention"><div><span className="eyebrow">확인할 항목</span><h2>상품의 변화를 확인하세요</h2></div>{[['exposure_alerts', '노출 ID 변경', 'events'], ['status_alerts', '판매상태 변경', 'events'], ['missing_exposure', '노출 ID 미확인', 'missing'], ['missing_model', '모델명 없음', 'model']].map(([k, n, f]) => <button key={k} onClick={() => {

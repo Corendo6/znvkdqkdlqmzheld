@@ -17,10 +17,16 @@ export type UI = {
     history: (row: Row) => void;
     profile: (row: Row) => void;
     editProduct: (row?: Row) => void;
-    navigate: (page: number, filter?: string) => void;
+    navigate: (page: string | number, filter?: string, target?: Row | null) => void;
+    target?: Row | null;
+    openOption: (row: Row) => void;
 };
+const readCache = new Map<string, {
+    revision: number;
+    data: any;
+}>();
 export function useData(path: string, revision: number) {
-    const [data, setData] = useState<any>(null), [error, setError] = useState('');
+    const [data, setData] = useState<any>(() => readCache.get(path)?.revision === revision ? readCache.get(path)?.data : null), [error, setError] = useState('');
     const previousPath = useRef(path);
     useEffect(() => {
         let active = true;
@@ -30,8 +36,12 @@ export function useData(path: string, revision: number) {
         }
         setError('');
         json(path).then(v => {
-            if (active)
+            if (active) {
+                if (readCache.size > 25)
+                    readCache.delete(readCache.keys().next().value!);
+                readCache.set(path, { revision, data: v });
                 setData(v);
+            }
         }).catch(e => {
             if (active)
                 setError(e.message);

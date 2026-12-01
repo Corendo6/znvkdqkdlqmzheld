@@ -19,6 +19,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
 import business_core as core
 import daily_comparison
+import dashboard_read
 import gross_margin
 import inventory_core as rocket_inventory
 import rocket_sales
@@ -154,10 +155,23 @@ class Application:
 
     def compare(self,base,previous):
         with self.connection() as (db,s):
-            options={str(r['option_id']) for r in s._visible_product_rows()} if s.multitap_only_enabled() else None
-            result=daily_comparison.build_report(db.conn,db.setting('api_vendor_id'),base,previous,options)
+            result=dashboard_read.compare(db,s,base,previous)
             self.search_metadata(db,result['rows'])
             return result
+
+    def operations_dashboard(self):
+        with self.connection() as (db,s):
+            result=dashboard_read.build(db,s)
+            self.search_metadata(db,result['comparison']['rows'])
+            return result
+
+    def product_candidates(self,option_id,method='로켓그로스'):
+        with self.connection() as (db,s):
+            rows=dashboard_read.candidates(db,option_id,method)
+            for row in rows:
+                original=db.one('SELECT * FROM products WHERE id=?',(row['id'],))
+                row['_version']=fingerprint(original)
+            return rows
 
     def coverage(self):
         last=rocket_sales.today_kst()-timedelta(days=1)
