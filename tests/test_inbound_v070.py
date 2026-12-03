@@ -286,6 +286,24 @@ class InboundTests(unittest.TestCase):
         self.assertEqual(preview['groups'][0]['planned_total'], 70)
         self.assertEqual(preview['ignored_columns'], ['담당자'])
 
+    def test_import_wing_export_status_and_columns(self):
+        content = self.csv_bytes([['입고번호', '입고센터', '도착예정일', '입고 상태', '옵션 ID', '모델명', '상품명', '입고 수량', '박스 수', '비고'],
+                                  ['1131834318490976256', '인천30', '2026-12-07', '입고생성완료', '111', 'HGB-32', '상품 A', '14', '1', ''],
+                                  ['1131834318490976256', '인천30', '2026-12-07', '입고생성완료', '222', 'HMP22L', '상품 B', '30', '1', '벨크로'],
+                                  ['1131834566365958144', '대구2', '2026-12-07', '입고 예정', '333', 'HMP32L', '상품 C', '150', '5', ''],
+                                  ['1131834566365958145', '대구2', '2026-12-07', '알수없음', '333', 'HMP32L', '상품 C', '1', '1', '']])
+        preview = self.c.post('/api/inbound/import/preview?filename=w.csv', content=content).json()
+        # v0.7.1: a shipment with an error stays listed as invalid and is not imported.
+        self.assertEqual(preview['counts'], {'groups': 3, 'new': 2, 'existing': 0, 'errors': 1})
+        self.assertIn('알수없음', preview['errors'][0]['error'])
+        self.assertTrue(next(g for g in preview['groups'] if g['shipment_no'] == '1131834566365958145')['invalid'])
+        first = next(g for g in preview['groups'] if g['shipment_no'] == '1131834318490976256')
+        self.assertEqual((first['status'], first['center'], first['box_count'], first['planned_total']), ('입고 예정', '인천30', 1, 44))
+        self.c.post('/api/inbound/import/commit?filename=w.csv', content=content)
+        stored = {s['shipment_no']: s for s in self.overview()['shipments']}
+        self.assertEqual(stored['1131834318490976256']['status'], '입고 예정')
+        self.assertEqual(stored['1131834318490976256']['planned_total'], 44)
+
     # schema / safety -----------------------------------------------------------
     def test_schema_is_idempotent_and_reads_do_not_write(self):
         with closing(sqlite3.connect(self.path)) as c, c:

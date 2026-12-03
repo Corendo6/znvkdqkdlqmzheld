@@ -19,6 +19,11 @@ from datetime import date, datetime, timedelta, timezone
 KST = timezone(timedelta(hours=9))
 STATUSES = ('입고 예정', '입고 진행', '입고 완료', '입고 취소')
 OPEN_STATUSES = ('입고 예정', '입고 진행')
+# Status text seen in real WING inbound exports, mapped to this app's statuses.
+# Add only values confirmed in actual files; unknown text stays an error instead of a guess.
+WING_STATUSES = {
+    '입고생성완료': '입고 예정',  # WING: 입고 요청 생성 완료(아직 센터 도착 전), 2026-12-03 실제 파일 확인
+}
 SOURCES = ('manual', 'file', 'api')
 SOURCE_LABELS = {'manual': '수동 입력', 'file': '파일 가져오기', 'api': 'API'}
 HEADER_FIELDS = ('shipment_no', 'center', 'expected_date', 'arrived_date', 'status', 'needs_review', 'box_count', 'memo')
@@ -164,10 +169,22 @@ def expected_boxes(quantity, per_box):
 
 # ---------------------------------------------------------------- validation
 
+def status_value(raw):
+    """App status for raw text: exact status, the same without spaces (입고예정), or a known WING status."""
+    value = text(raw)
+    if not value:
+        return '입고 예정'
+    compact = value.replace(' ', '')
+    for status in STATUSES:
+        if compact == status.replace(' ', ''):
+            return status
+    if compact in WING_STATUSES:
+        return WING_STATUSES[compact]
+    raise ValueError(f'입고 상태를 확인하세요: {value} (사용 가능: {", ".join(STATUSES + tuple(WING_STATUSES))})')
+
+
 def clean_header(payload):
-    status = text(payload.get('status')) or '입고 예정'
-    if status not in STATUSES:
-        raise ValueError(f'입고 상태를 확인하세요: {status}')
+    status = status_value(payload.get('status'))
     return {
         'shipment_no': shipment_number(payload.get('shipment_no')),
         'center': text(payload.get('center')),
