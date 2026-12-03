@@ -12,6 +12,8 @@
 ## 데이터와 실행 환경
 
 - 운영 SQLite DB와 API 키를 변경하거나 삭제하지 않습니다. 테스트는 별도 테스트 DB 또는 일관된 복사본에서 진행합니다.
+- `business_core.py`는 import만 해도 `%APPDATA%\CoupangManager`(운영 DB 폴더)를 사용합니다. Python 테스트·실험은 `APPDATA`를 임시 폴더로 바꿔 실행합니다. 예(Git Bash): `APPDATA=<임시폴더> .venv-web/Scripts/python.exe -B -m unittest discover -s tests`
+- `.venv-web`은 실제 실행 환경입니다. 패키지 추가·업그레이드는 사용자 확인 후에만 합니다.
 - API 키, 인증 토큰, 운영 DB, DB 백업을 문서·로그 출력·Git 커밋에 포함하지 않습니다.
 - 기존 React + TypeScript + FastAPI 로컬 웹앱을 유지합니다. 기존 Python 업무 로직을 재사용하고 `legacy_backup`의 데스크톱 UI를 병행 개발하지 않습니다.
 - 외부 배포 없이 localhost에서 실행합니다. 브라우저 작업 및 검증에는 **Google Chrome**을 사용합니다. 웨일을 사용하지 않습니다. 도구의 브라우저 ID는 세션에 따라 달라질 수 있으므로 실제 브라우저와 프로필을 확인합니다.

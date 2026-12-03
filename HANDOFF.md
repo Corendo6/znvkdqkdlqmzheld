@@ -1,6 +1,6 @@
 # 개발 인수인계
 
-최종 업데이트: 2026-12-03 / Codex
+최종 업데이트: 2026-12-03 / Claude Code (맨 아래 "최신 인계: 코드 리뷰 결과" 절 추가)
 
 ## 1. 현재 버전과 작업 목표
 
@@ -110,3 +110,44 @@
 - 수정 파일: 위 문서 3개만. 기존 기능 커밋 011e286도 main push 대상입니다. 별도 개발 브랜치는 삭제하지 않습니다.
 - 테스트: Git 변경 내용 및 diff --check 검사. 앱 코드 변경이 없어 앱 테스트는 재실행하지 않습니다.
 - 남은 기능/검증 항목: 위 4절 유지. 운영 DB와 API 키는 접근·변경하지 않았습니다.
+
+## 최신 인계: 코드 리뷰 결과 (2026-12-03 / Claude Code)
+
+이 절은 위 절보다 나중에 작성했습니다. 앱 코드는 바꾸지 않았고 `AGENTS.md`, `HANDOFF.md`만 수정했습니다.
+
+- 작업: 전체 구조 파악 및 읽기 전용 코드 리뷰. v0.6.2(`34b4523`) 기준으로 리뷰한 뒤 v0.6.3 `main`(`d5f0ea6`)에서 각 항목이 남아 있는지와 줄 번호를 다시 확인했습니다.
+- Git: Codex의 `codex/collaboration-handoff`는 이미 `main`/`origin/main`(`d5f0ea6`)과 같아 추가 병합이 필요 없었습니다. Claude 리뷰 브랜치 `claude/codex-claude-handoff-c6de29`(`436714c`)는 v0.6.2 기준 문서라 `main`과 충돌하므로 병합하지 않았습니다. 내용은 이 절로 옮겼고, 브랜치는 삭제하지 않고 남겨 두었습니다.
+- 진행 중인 코드 수정: 없음.
+
+### 테스트 (이번에 직접 실행)
+
+- `APPDATA=<임시폴더> .venv-web/Scripts/python.exe -B -m unittest discover -s tests` (main `d5f0ea6`): 239개 중 **235개 통과, 4개 모듈 import 오류**(`test_web_application`, `test_stabilization`, `test_ui_v062`, `test_dashboard_v063`). 원인은 `.venv-web`에 `httpx2`가 없어 `starlette.testclient`를 불러오지 못하는 것이며, 업무 로직 실패는 아닙니다. 위 6절의 "웹 26·대시보드 16 통과"는 다른 환경의 기록이고 이 PC의 `.venv-web`에서는 재현되지 않습니다.
+- 이 PC에는 Node.js가 없어 프론트엔드 테스트·`tsc`·`vite build`를 실행하지 않았습니다.
+
+### 리뷰 발견 사항 (✔ 코드에서 직접 확인 / ○ 리뷰 보고, 미재확인)
+
+우선순위 높음 (데이터 정합성):
+1. ✔ **CSV 매출 가져오기에 중복 방지가 없음.** `webapp/service.py:333` 이후(`kind=='csv'`): 항상 INSERT합니다. 같은 CSV를 두 번 넣거나 앱의 매출 내보내기 파일을 다시 넣으면 매출이 두 배가 됩니다. 판매방식 검증 없음(수동 입력은 검증함), 주문/판매량 소수·음수 허용, 날짜 문자열 미정규화, 날짜·모델이 없는 행은 알림 없이 건너뜀.
+2. ✔ **매출 화면 기본 날짜가 고정됨.** `webapp/src/preferences.ts` `usePreference`가 초기값을 첫 렌더링 때 localStorage에 저장합니다. `Sales.tsx`의 `sales:from/to`(`dayAgo(30)`/`dayAgo(1)`), `Comparison`의 `sales:base/previous`가 첫 방문 날짜로 굳어 며칠 뒤 열면 최근 매출이 빠진 합계·옛 날짜 비교가 표시됩니다. v0.6.3의 "비교 날짜 저장" 기능과 겹치므로, 사용자가 직접 고른 날짜만 저장하도록 고칠지 결정이 필요합니다.
+3. ✔ **시작 시 옵션→모델 매핑 덮어쓰기.** `business_core.py:722-736`(`_ensure_schema`): 시작할 때마다 products의 첫 행 모델로 manual이 아닌 매핑(`auto-master` 포함)을 덮어쓰며, 같은 옵션에 모델이 여러 개여도 충돌 검사(`COUNT(DISTINCT model)=1`)가 없습니다.
+4. ✔ **매출·마진의 모델 결정 순서가 반대.** `rocket_sales.py:335`는 매핑 우선, `gross_margin.py:81`은 products.model 우선입니다. 그래서 수동으로 재매핑하면 매출은 새 모델로, 마진·재고는 옛 모델 원가로 계산됩니다. `tests/test_read_models.py:176`이 상품 우선을 고정하고 있으므로 의도인지 사용자 확인이 필요합니다.
+5. ✔ **시작 시 모든 상품 링크 재작성.** `business_core.py:526-530`: 정규 링크로 일괄 UPDATE하여 수동 확정 링크도 덮을 수 있습니다(AGENTS.md의 "수동 확정 링크 보호" 원칙과 충돌 가능).
+6. ○ **백그라운드 동기화 중간 커밋.** 동기화 연결에서는 `_resolve_model_for_option`(`business_core.py` 약 1059행) 등 내부 commit이 실제로 커밋되므로, `_merge_api_products` 도중 예외가 나면 일부 행만 저장됩니다. 웹 요청은 `RequestTransaction`으로 안전합니다.
+7. ○ **원가/사이즈 창 저장 시 참조 원가가 수동값으로 고정됨.** `main.tsx`의 원가 창과 `service.py`의 profile 저장: 사이즈만 바꿔도 마진표 원가가 `manual_cost`('수동 입력')로 저장됩니다.
+
+중간·낮음 (안정성):
+8. ○ 429 처리: HTTP 429는 1.8초×시도 후 재시도하고 `Retry-After`를 무시합니다. RG가 아닌 호출에는 공용 속도 제한이 없습니다(상태 갱신 약 25 req/s). 재시도를 다 쓰면 상태 갱신 전체가 중단되고 `api_last_sync*`가 기록되지 않습니다.
+9. ○ `job_status`의 `copy.deepcopy(self.job)`(`service.py:441`)가 동기화 스레드와 경쟁하여 드물게 500이 납니다.
+10. ○ `launcher.py`: 포트가 이미 쓰이면 uvicorn의 `sys.exit(1)` 때문에 오류창 없이 종료됩니다. 두 번째 실행의 대기 시간이 10초로 짧고, 상태 파일이 없을 때 `--stop`에서 예외가 납니다.
+11. ✔ **재고 테스트가 legacy 모듈을 검증.** 재고 관련 테스트 다수가 `legacy_backup`을 `sys.path`에 넣고 `rocket_inventory`(Tk 버전)를 import합니다. `inventory_core.py`는 `test_web_application.py`의 AST 동일성 검사로만 보호되므로, 수정할 때 legacy 파일도 같이 맞춰야 합니다.
+12. ○ 기타: 웹 요청에서는 읽기 캐시가 항상 미적중합니다(요청마다 트랜잭션, 성능 문제만). 정산·원가는 float 반올림이라 1원 차이가 날 수 있습니다(`gross_margin.py:107,111`). 상품 삭제 시 `price_provenance:<id>` 설정이 남고, `backups/`는 자동 정리되지 않으며, CSV 수식 이스케이프에 `\t`/`\r`이 빠져 있고, `datetime.utcnow()` 폐기 예정 API를 씁니다.
+- 해결됨: v0.6.2의 수집 상태 표 `tableId="sales-ledger"` 공유 문제는 v0.6.3에서 `sales-coverage`로 분리되었습니다.
+
+보안 점검 결과는 양호합니다. 127.0.0.1에만 바인딩하고, 실행마다 새 토큰을 쓰며, Bearer·Origin·TrustedHost를 검사합니다. 경로 조작 경로가 없고, SQL은 매개변수·화이트리스트로 처리하며, 로그에 키를 남기지 않고 DPAPI로 저장합니다.
+
+### 제안 순서
+
+1. 테스트 환경: 별도 테스트 venv에 `httpx2` 설치, Node.js 설치. 모두 사용자 승인이 필요합니다.
+2. 1·2번 수정: 체감이 크고 범위가 작습니다.
+3. 3·4·5·7번: 의도를 확인한 뒤 수정합니다.
+4. 8·6번, 그 외 나머지.
