@@ -315,3 +315,28 @@ class InboundTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ImportTemplateTests(unittest.TestCase):
+    """templates/입고_가져오기_*.csv and the in-app 양식 받기 button must match IMPORT_COLUMNS."""
+
+    def read(self, name):
+        import csv
+        raw = (ROOT / 'templates' / name).read_bytes()
+        self.assertTrue(raw.startswith(b'\xef\xbb\xbf'), 'Excel needs a UTF-8 BOM to show Korean headers')
+        return list(csv.reader(io.StringIO(raw.decode('utf-8-sig'))))
+
+    def test_template_headers_are_all_recognised_and_match_button(self):
+        headers = self.read('입고_가져오기_양식.csv')[0]
+        self.assertEqual(inbound_core.ignored_columns(headers), [])
+        mapping = inbound_core.map_columns(headers)
+        self.assertEqual(set(mapping), {'shipment_no', 'center', 'expected_date', 'status', 'option_id', 'model', 'product_name', 'planned_qty', 'box_count', 'memo'})
+        source = (ROOT / 'webapp/src/pages/Inbound.tsx').read_text(encoding='utf-8')
+        self.assertIn('[' + ', '.join(f"'{h}'" for h in headers) + ']', source)
+
+    def test_example_rows_parse_without_errors(self):
+        groups, errors = inbound_core.parse_table(self.read('입고_가져오기_예시.csv'))
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(groups), ['1234567890', '1234567891'])
+        self.assertEqual(len(groups['1234567890']['items']), 2)
+        self.assertEqual(groups['1234567891']['items'][0]['option_id'], '')

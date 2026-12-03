@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Upload, CalendarDays, Table2, Boxes, ChevronLeft, ChevronRight, AlertTriangle, Truck, PackageCheck, CalendarClock, X } from 'lucide-react';
+import { Plus, Upload, CalendarDays, Table2, Boxes, ChevronLeft, ChevronRight, AlertTriangle, Truck, PackageCheck, CalendarClock, X, Download } from 'lucide-react';
 import { Button } from '../button';
 import { api, json, DataTable, type Row } from '../shared';
 import { type UI, useData, Loading } from '../pageSupport';
@@ -57,6 +57,7 @@ export function Inbound({ ui }: { ui: UI }) {
             <div className="toolbar-actions">
                 <Button onClick={() => edit()}><Plus size={15}/>입고 건 추가</Button>
                 <Button variant="outline" onClick={() => importFile(ui)}><Upload size={15}/>파일 가져오기</Button>
+                <Button variant="outline" onClick={downloadTemplate} title="파일 가져오기용 CSV 양식(UTF-8)을 내려받습니다"><Download size={15}/>양식 받기</Button>
                 <Button variant="outline" onClick={() => ui.navigate('rocket.history')}>입고 이력</Button>
             </div>
         </div>
@@ -165,6 +166,18 @@ function PackRules({ ui, rules }: { ui: UI; rules: Row[] }) {
         <div className="actionbar"><Button onClick={() => save()}><Plus size={15}/>포장 기준 추가</Button><span className="hint">모델별 1박스 수량입니다. 등록하지 않은 모델은 예상 박스를 ‘미산정’으로 표시하며 임의 기준을 적용하지 않습니다. 모델 마스터의 ‘묶음 수량’과는 별개입니다.</span></div>
         <DataTable tableId="inbound-pack-rules" rows={rules.map(r => ({ ...r, key: r.model }))} keys={['model', 'units_per_box', 'memo', 'updated_at']} onOpen={save} actions={r => <><button onClick={() => save(r)}>수정</button><button onClick={() => ui.run(() => json('inbound/rules', { model: r.model, delete: true }), '포장 기준을 삭제했습니다.')}>삭제</button></>}/>
     </div>;
+}
+
+// Header names must stay in inbound_core.IMPORT_COLUMNS. 입고번호 is required; one of 옵션 ID·모델명·상품명 per row.
+const IMPORT_TEMPLATE_HEADERS = ['입고번호', '입고센터', '도착예정일', '입고 상태', '옵션 ID', '모델명', '상품명', '입고 수량', '박스 수', '비고'];
+
+function downloadTemplate() {
+    const blob = new Blob(['﻿' + IMPORT_TEMPLATE_HEADERS.join(',') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = '입고_가져오기_양식.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 function importFile(ui: UI) {
