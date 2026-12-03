@@ -7,6 +7,7 @@ import { ProductImage } from './ProductImage';
 import { StatusBadge } from './StatusBadge';
 import { compareValues, empty, numericKeys, rowKey, matches, delimited, exportKeys, downloadCsv } from '../tableLogic';
 import { usePreference } from '../preferences';
+import { statusTone } from '../inboundLogic';
 export const TableScope = createContext('shared');
 type Props = {
     rows: Row[];
@@ -43,7 +44,7 @@ function TableInner({ rows, keys, available = [], tableId = '', query = '', sear
     const ids = new Set(chosen.map(rowKey));
     const filtered = useMemo(() => rows.filter(r => matches(r, query, searchField)), [rows, query, searchField]);
     const selectedRows = filtered.filter(r => ids.has(rowKey(r)));
-    const initialWidth = (k: string) => k === 'product_name' ? 320 : k === 'option_name' ? 185 : k === 'model' ? 115 : k.endsWith('_id') ? 150 : ['coupon_state', 'map_source', 'note', 'memo'].includes(k) ? 180 : 125;
+    const initialWidth = (k: string) => k === 'shipment_label' || k === 'shipment_no' ? 185 : k === 'product_label' ? 260 : k === 'checks_label' ? 200 : k === 'product_name' ? 320 : k === 'option_name' ? 185 : k === 'model' ? 115 : k.endsWith('_id') ? 150 : ['coupon_state', 'map_source', 'note', 'memo'].includes(k) ? 180 : 125;
     const columns = useMemo<ColumnDef<Row>[]>(() => visibleKeys.map(k => ({ accessorKey: k, header: labels[k] || k, size: initialWidth(k), minSize: 70, maxSize: 700, sortDescFirst: false, sortUndefined: false,
         sortingFn: (a, b) => { const av = a.original[k], bv = b.original[k]; const c = compareValues(av, bv, k); return (empty(av) || empty(bv)) && sorting.find(x => x.id === k)?.desc ? -c : c; },
         cell: ({ getValue, row }) => {
@@ -54,6 +55,10 @@ function TableInner({ rows, keys, available = [], tableId = '', query = '', sear
                 return <StatusBadge value={value === 'exposure_id' ? '노출 ID 변경' : value === 'sale_status' ? '판매상태 변경' : value} urgent={row.original.urgent}/>;
             if (['yesterday', 'last7', 'sales_30'].includes(k) && value == null)
                 return <StatusBadge value={row.original[k + '_status'] || '미수집'}/>;
+            if (k === 'inbound_status')
+                return <span className={'inbound-status ' + statusTone(String(value))}>{show(value)}</span>;
+            if (k === 'checks_label' && value !== '정상')
+                return <span className="check-text" title={String(value)}>{show(value)}</span>;
             if (k === 'price_diff' && value != null && Number(value) < 0)
                 return <span className="negative">▼ {show(value)}</span>;
             return k.endsWith('_id') && value != null && value !== '' ? String(value) : show(value);

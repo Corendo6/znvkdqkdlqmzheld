@@ -206,6 +206,7 @@ class InboundTests(unittest.TestCase):
         self.assertIsNone(s['items'][0]['expected_boxes'])
         self.assertEqual(s['items'][0]['units_source'], '미등록')
         self.assertFalse(s['expected_boxes_complete'])
+        self.assertIsNone(s['expected_boxes'])  # no rule anywhere: unknown, not 0
         self.assertEqual(self.c.post('/api/inbound/rules', json={'model': 'HMP3L', 'units_per_box': 30}).status_code, 200)
         s = self.shipment(sid)
         self.assertEqual((s['items'][0]['expected_boxes'], s['items'][0]['actual_boxes']), (9, 10))
@@ -277,6 +278,12 @@ class InboundTests(unittest.TestCase):
         self.assertNotIn('66', [s['shipment_no'] for s in self.overview()['shipments']])
         bad = self.c.post('/api/inbound/import/commit?filename=a.csv&decisions={"55":"drop"}', content=content)
         self.assertEqual(bad.status_code, 400)
+
+    def test_import_quantity_alias_and_reports_unrecognised_columns(self):
+        content = self.csv_bytes([['입고번호', '옵션ID', '수량', '담당자'], ['77', '111', '70', '홍']])
+        preview = self.c.post('/api/inbound/import/preview?filename=a.csv', content=content).json()
+        self.assertEqual(preview['groups'][0]['planned_total'], 70)
+        self.assertEqual(preview['ignored_columns'], ['담당자'])
 
     # schema / safety -----------------------------------------------------------
     def test_schema_is_idempotent_and_reads_do_not_write(self):

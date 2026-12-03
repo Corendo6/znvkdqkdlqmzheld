@@ -3,7 +3,7 @@ import { Button } from './button';
 import { json, download, labels, show, type Row, type Field } from './shared';
 export function dayAgo(n: number) { const d = new Date(Date.now() + 9 * 3600000 - n * 86400000); return d.toISOString().slice(0, 10); }
 export const productKeys = ['product_name', 'option_name', 'fulfillment_type', 'sale_status', 'sale_price', 'coupon_price', 'effective_price', 'coupon_state', 'coupon_source', 'map_source', 'map_price', 'price_diff', 'api_stock_quantity', 'option_id', 'exposed_product_id'];
-export const inventoryKeys = ['product_name', 'option_name', 'stock', 'pending', 'last7', 'gap7', 'recommended', 'days', 'state', 'yesterday', 'sales_30', 'option_id'];
+export const inventoryKeys = ['product_name', 'option_name', 'stock', 'pending', 'planned_inbound', 'last7', 'gap7', 'recommended', 'days', 'state', 'yesterday', 'sales_30', 'option_id'];
 export const marginKeys = ['product_name', 'option_name', 'sale', 'cost', 'size', 'logistics', 'margin', 'margin_rate', 'missing'];
 export type UI = {
     revision: number;

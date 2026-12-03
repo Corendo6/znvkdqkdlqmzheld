@@ -331,7 +331,7 @@ def describe(header, items, rules, known, today, duplicates=()):
         planned_complete=bool(detailed) and all(q is not None for q in planned),
         confirmed_total=(sum(i['confirmed_qty'] for i in detailed)
                          if detailed and all(i['confirmed_qty'] is not None for i in detailed) else None),
-        expected_boxes=sum(b for b in boxes if b is not None) if detailed else None,
+        expected_boxes=sum(b for b in boxes if b is not None) if any(b is not None for b in boxes) else None,
         expected_boxes_complete=bool(detailed) and all(b is not None for b in boxes),
         models=list(dict.fromkeys(i['model'] for i in detailed if i['model'])),
         option_ids=[i['option_id'] for i in detailed if i['option_id']],
@@ -558,7 +558,7 @@ IMPORT_COLUMNS = {
     'product_name': ('상품명', 'product_name'),
     'option_id': ('옵션 ID', '옵션ID', 'option_id', 'vendorItemId'),
     'model': ('모델명', 'model'),
-    'planned_qty': ('입고 수량', '입고수량', '입고 예정 수량', 'planned_qty'),
+    'planned_qty': ('입고 수량', '입고수량', '입고 예정 수량', '입고예정수량', '예정 수량', '예정수량', '수량', 'planned_qty'),
     'confirmed_qty': ('실제 확인 수량', '확인 수량', 'confirmed_qty'),
     'box_count': ('박스 수', '박스수', 'box_count'),
     'memo': ('비고', '메모', 'memo'),
@@ -579,6 +579,12 @@ def map_columns(headers):
     if not any(f in mapping for f in ('option_id', 'model', 'product_name')):
         raise ValueError('옵션 ID, 모델명, 상품명 중 하나의 열이 필요합니다.')
     return mapping
+
+
+def ignored_columns(headers):
+    """Header names the import does not recognise; shown in the preview so nothing is dropped silently."""
+    known = {option for options in IMPORT_COLUMNS.values() for option in options}
+    return [text(h) for h in headers if text(h) and text(h) not in known]
 
 
 def parse_table(rows):
@@ -624,6 +630,7 @@ def parse_table(rows):
 
 def preview(conn, rows):
     groups, errors = parse_table(rows)
+    headers = next((list(r) for r in rows if any(text(v) for v in r)), [])
     known = catalog(conn)
     result = []
     for number, group in groups.items():
@@ -635,7 +642,7 @@ def preview(conn, rows):
                        'existing_id': existing, 'action': 'skip' if existing else 'create',
                        'invalid': bool(group.get('invalid')), 'unknown_options': unknown,
                        'items': group['items'], 'lines': group['lines']})
-    return {'groups': result, 'errors': errors,
+    return {'groups': result, 'errors': errors, 'ignored_columns': ignored_columns(headers),
             'counts': {'groups': len(result), 'new': sum(1 for g in result if not g['existing_id'] and not g['invalid']),
                        'existing': sum(1 for g in result if g['existing_id']), 'errors': len(errors)}}
 

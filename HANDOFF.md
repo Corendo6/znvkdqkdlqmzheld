@@ -1,119 +1,95 @@
 # 개발 인수인계
 
-최종 업데이트: 2026-12-03 / Claude Code (맨 아래 "최신 인계: 코드 리뷰 결과" 절 추가)
+최종 업데이트: 2026-12-03 / Claude Code (v0.7.0 로켓그로스 입고 관리)
 
 ## 1. 현재 버전과 작업 목표
 
-- 프로그램: **v0.6.3**. 실제 `business_core.py:37`의 `VERSION`, `webapp/package.json`, 최신 버전 이력을 대조했습니다.
-- 실제 저장소: `C:\Users\CS_Play_01\Desktop\codex\coupang-manager`.
-- 현재 작업: Codex/Claude Code 교대 개발 규칙과 인수인계 문서 정비. 앱 기능 추가 작업은 진행 중이지 않습니다.
-- 기존 v0.6.3 목표(통합 대시보드·매출 비교 상품 연결·계층형 사이드바)는 구현 및 로컬 적용 완료 상태입니다.
-- 검증·임시 작업 폴더: `C:\Users\CS_Play_01\Documents\ChatGPT\쿠팡 관리 프로그램 2\dashboard-v063`.
-  이 폴더는 검증 기록과 이전 작업용 사본입니다. 다음 개발은 실제 저장소의 최신 코드/Git 상태를 기준으로 시작해야 합니다.
+- 버전: **v0.7.0**. `business_core.py`의 `VERSION`, `webapp/package.json`, 사이드바 표기, `VERSION_HISTORY.txt`, `README.txt`를 맞췄습니다.
+- 목표: 로켓그로스 입고 관리 기능입니다. 입고 건·품목, 표/달력, 포장 기준, 파일 가져오기, 입고 이력, 재고 표의 예정 수량 분리를 포함합니다.
+- 설계·검증·WING 조사 결과는 `INBOUND_V070.md`를 우선 참조합니다.
+- 실제 저장소: `C:\Users\CS_Play_01\Desktop\codex\coupang-manager`. 작업 방식은 main 순차 개발입니다(AGENTS.md).
 
 ## 2. 완료한 기능
 
-- 어제 잠정 매출·판매량, 전일 증감·증감률, 최근 5일 추세, 옵션별 증가/감소 TOP 5.
-- 최근 30일 수집 완료율, 미수집/검증 필요 날짜 구분, 상품·가격·매출 확인 필요 목록.
-- 기존 `daily_comparison.build_report`와 `read_models.daily_api_totals` 재사용. 동일 날짜·출처·판매방식·옵션 범위의 장부 대조.
-- 옵션 ID+배송방식으로 상품 이동. 중복 관리 행 선택창, 정확한 행 선택 및 묶음 펼침, 검증된 쿠팡 링크와 ID 복사.
-- 계층형 메뉴: 대시보드 / 상품 관리(현황·관리·모델 마스터) / 로켓그로스(현황·입고) / 매출 분석(일일 매출·매출 비교) / 마진 관리 / 데이터·설정.
-- 메뉴 펼침·선택, 비교 날짜, 검색·필터·정렬·페이지 상태 저장. 기존 F5/Esc, 다중 비모달 창, 상세·수정·이력, 표 기능 유지.
-- 이번 문서 작업: `AGENTS.md`, `HANDOFF.md` 신설. `VERSION_HISTORY.txt` 중간의 오래된 현재 버전 표기를 0.6.3으로 정정. 코드·운영 DB·API 키는 수정하지 않았습니다.
+- **백엔드:**
+  - `inbound_core.py` 신규. 테이블 4개(shipments/items/events/pack_rules)는 IF NOT EXISTS로 만듭니다.
+  - 정규화, 확인 필요 판정, 요약, 생성·수정(버전 확인, 변경 이력)·삭제, 포장 기준, 이력, 진행 중 예정 수량, 가져오기 미리보기·반영을 구현했습니다.
+- **서비스·API:**
+  - `webapp/service.py`: 앱 시작 및 초기화 시 스키마를 만들고, inbound_* 메서드를 추가했습니다. inventory 표에는 예정 열만 추가했습니다.
+  - `webapp/backend.py`: `/api/inbound/*` 라우트를 추가했습니다.
+- **화면:**
+  - 입고 관리(표/달력/포장 기준, 요약 카드, 센터 칩, 편집기와 변경 확인, 미저장 닫기 확인), 입고 이력(기존 수동 기록 + 완료 건), 재고 표의 '입고 예정(관리)' 열.
+- **2026-12-03 이번 턴 추가 수정:**
+  - 가져오기에서 '수량'·'예정 수량' 열을 인식하도록 했습니다.
+  - 인식하지 못한 열을 미리보기에 표시합니다(`ignored_columns`).
+  - 테스트 1개를 추가했습니다.
 
 ## 3. 진행 중인 기능과 정확한 위치
 
-**미완료 코드 수정은 없습니다.** 다음 점검 또는 개선 시 아래 구현부터 확인합니다.
+**미완료 코드 수정은 없습니다.** 다음 점검 시 아래 위치부터 확인합니다.
 
 | 기능 | 파일·함수 |
 |---|---|
-| 대시보드 읽기 집계/확인 항목 | `webapp/dashboard_read.py:67` / `build` |
-| API·장부 대조 | `webapp/dashboard_read.py:51` / `ledger_check` |
-| 링크 검증·정확한 상품 후보 | `webapp/dashboard_read.py` / `verified_link`, `candidates`, `enrich_report` |
-| 서비스·인증된 API 연결 | `webapp/service.py:156` 이후 / `compare`, `operations_dashboard`, `product_candidates`; `webapp/backend.py` |
-| 대시보드 화면 | `webapp/src/pages/OperationsDashboard.tsx` / `OperationsDashboard` |
-| 공통 매출 카드·추세·순위·버튼 | `webapp/src/components/SalesSummary.tsx` / `SalesKpis`, `SalesTrend`, `SalesRankings`, `OptionActions` |
-| 메뉴·상품 이동 | `webapp/src/main.tsx:71` / `navigate`, `openOption`; `components/Sidebar.tsx` |
-| 비교 및 수집 상태 | `webapp/src/pages/Sales.tsx:21` / `Comparison`, `Coverage` |
-| 대상 상품만 표시·선택 | `webapp/src/pages/Products.tsx` / `Products`, `Grouped` |
-| 사용자 설정·조회 캐시 | `webapp/src/preferences.ts`, `webapp/src/pageSupport.tsx` / `useData` |
-| Chrome 우선 실행 | `webapp/launcher.py:24` / `open_browser` |
-
-줄 번호는 이번 문서 작성 때 확인한 값이며 이후 변경될 수 있습니다.
+| 스키마·정규화·확인 필요 판정 | `inbound_core.py` / `ensure_schema`, `clean_header`, `clean_item`, `describe` |
+| 요약·주간 범위(일요일 시작) | `inbound_core.py` / `summary`, `week_range` |
+| 수정·이력·버전 확인 | `inbound_core.py` / `update`, `_event` |
+| 가져오기 | `inbound_core.py` / `IMPORT_COLUMNS`, `map_columns`, `ignored_columns`, `parse_table`, `preview`, `merge_existing`, `commit_import` |
+| 서비스 연결 | `webapp/service.py` / `ensure_inbound_schema`, `inventory`, `inbound_*`, `table_rows` |
+| 라우트 | `webapp/backend.py` / `/api/inbound/...` |
+| 화면 | `webapp/src/pages/Inbound.tsx` / `Inbound`, `Calendar`, `PackRules`, `ImportPreview`; `pages/InboundHistory.tsx`; `components/InboundEditor.tsx` |
+| 달력·표 공통 계산 | `webapp/src/inboundLogic.ts` / `monthGrid`, `daySummaries`, `tableRow`, `matchesFilters` |
 
 ## 4. 남은 작업과 우선순위
 
-- **P1 / 배포 이력:** 로컬 v0.6.3 커밋/태그는 아직 푸시하지 않았습니다. 사용자가 푸시를 요청하면 당시 실제 Git 상태와 원격 상태를 다시 확인하고 진행합니다.
-- **P1 / 사용 확인:** 사용 중 보고되는 문제를 우선 재현합니다. 현재 새 기능 개발 지시 또는 재현된 미해결 v0.6.3 오류는 없습니다.
-- **P2 / 미실행 검증:** 실제 Excel에 붙여넣는 왕복 확인, 컬럼 너비 마우스 드래그 검증은 별도 확인이 남아 있습니다. v0.6.2에서 키보드 너비 변경은 확인했지만 자동화로 마우스 드래그를 재현하지 못했습니다.
-- **P2 / 다음 기능 후보:** 장부 차이 옵션의 원인별 설명, 선택 기간 추세, 확인 항목별 작업 완료 흐름. 확정된 개발 지시는 아닙니다.
-- **기존 제한:** 취소·반품 차감 자료와 쿠폰가 자동 수집은 구현된 것으로 간주하지 마세요. 원본 단가표의 열 매핑 검증은 `STABILIZATION_V061.md`를 다시 확인해야 합니다.
+- **P1 / 운영 적용 확인:** 다음 앱 실행 시 운영 DB에 입고 테이블 4개가 자동 생성됩니다. 실제 실행 후 입고 관리·입고 이력·재고 화면을 사용자가 확인해야 합니다. 이번 턴에서 운영 DB에는 접근만 했고(읽기 전용 복사), 변경하지 않았습니다.
+- **P1 / WING 입고 API:** 공식 문서에서 확인되지 않아 구현하지 않았습니다. 쿠팡 판매자 지원 문의 결과가 있으면 `source='api'` 경로로 추가합니다.
+- **P2 / 미실행 검증:**
+  - 실제 1920×1080 화면(도구 창 크기 제한으로 1568폭까지만 확인).
+  - 미저장 닫기 확인창 클릭.
+  - 파일 선택창을 통한 XLSX 업로드. API와 단위 테스트로는 검증했습니다.
+  - 실제 WING 내려받기 파일의 열 이름과의 대응.
+- **P2 / 기존 리뷰 발견 사항:** 맨 아래 "코드 리뷰 결과" 절의 1~12번은 그대로 남아 있습니다. 이번 작업 범위 밖이라 수정하지 않았습니다.
 
 ## 5. 수정 파일과 Git 정보
 
-이번 작업 시작 당시 직접 확인한 상태:
+- 이전 커밋: `b351ee4` (입고 데이터 모델·서비스·API 1차).
+- 이번 커밋 대상:
+  - 백엔드·테스트: `inbound_core.py`, `webapp/service.py`, `tests/test_inbound_v070.py`
+  - 프론트엔드 신규: `webapp/src/pages/Inbound.tsx`, `pages/InboundHistory.tsx`, `components/InboundEditor.tsx`, `inboundLogic.ts`, `dirtyWindows.ts`, `inbound.css`
+  - 프론트엔드 수정: `main.tsx`, `Sidebar.tsx`, `DataTable.tsx`, `tableLogic.ts`, `tableTypes.ts`, `pageSupport.tsx`, `pages/Inventory.tsx`
+  - 프론트 테스트: `webapp/tests/inbound.test.cjs`
+  - 빌드 결과: `webapp/static/*`
+  - 버전·문서: `business_core.py`(VERSION만), `webapp/package.json`, `VERSION_HISTORY.txt`, `README.txt`, `INBOUND_V070.md`, `HANDOFF.md`
+- 작업 위치: Claude worktree 브랜치 `claude/main-review-handoff`에서 커밋한 뒤 `origin/main`에 fast-forward로 push합니다. 원본 체크아웃 main은 `pull --ff-only`로 맞춥니다. 최종 결과는 `git log origin/main`으로 확인하세요.
+- 변경하지 않은 것: `inventory_core.py`, `BusinessService`(AST 동일성 테스트 대상), 기존 `inbounds` 테이블과 기존 스키마, 운영 DB, API 키.
 
-- 문서 정비 시작 당시: `main`, 작업 트리 깨끗함. 이후 문서 3개 파일 변경을 보존한 채 `codex/collaboration-handoff` 브랜치를 생성하고 전환했습니다.
-- 기능 커밋: `011e2861be5b6cd6033cb13b72e62527303ab2cb` (`v0.6.3` 태그).
-- 직전 버전: `34b4523` (`v0.6.2`). 로컬의 `origin/main` 추적 참조도 이 커밋이며 시작 시 `ahead 1`.
-- 이번 작업에서는 원격 fetch/조회/푸시를 실행하지 않았습니다. 원격 서버의 최신 상태와 로컬 추적 참조를 동일하다고 단정하지 마세요.
-- v0.6.3 기능 커밋은 28개 파일 변경. 정확한 목록은 `git show --stat 011e286` 및 `DASHBOARD_V063.md`의 수정 파일 목록으로 확인합니다.
-- 이번 문서 변경: `AGENTS.md`(신규), `HANDOFF.md`(신규), `VERSION_HISTORY.txt`(현재 버전 표기 정정).
-- 이번 문서 변경 3개 파일은 미커밋 상태로 남깁니다. 이번 작업에서 커밋·푸시는 실행하지 않았으며 v0.6.3 기능 태그도 이동하지 않았습니다.
+## 6. 실행한 테스트와 결과 (이번 턴에서 직접 실행)
 
-## 6. 실행한 테스트와 결과
-
-### v0.6.3 개발·적용 시 실행한 기록
-
-- Python: 기존 회귀 235, 웹 26, 안정화 13, v0.6.2 UI 4, 신규 대시보드 16 = **294개 통과**.
-- 프론트엔드: 기존 표 14, React 렌더링 7 = **21개 통과**.
-- TypeScript 타입 검사, Vite 빌드 통과.
-- 같은 복사 DB에서 최근 30일 API/장부 매출·판매량·옵션 집합 일치. 기존 9개 조회 결과 동일.
-- 적용 직후 19개 운영 DB 테이블의 행 수·내용 해시 보존 및 SQLite 무결성 확인.
-- 브라우저: 1600×900·1920×1080, 상품 정확 이동, 중복 선택창, 메뉴/날짜/검색 복원, Esc, 복수 작업창 확인. 초기 일부 검증은 Chromium/웨일에서 진행했으며 사용자 지시 후 실제 Chrome으로 바꾸어 최종 화면·상품 이동을 확인했습니다.
-- 실제 쿠팡 전체 동기화, EXE 빌드, OS Excel 붙여넣기 왕복 검증은 실행하지 않았습니다.
-
-검증 근거:
-
-- 저장소: `DASHBOARD_V063.md`, `tests/test_dashboard_v063.py`, `webapp/tests/dashboard.test.cjs`.
-- 검증 폴더: `legacy-test.log`, `web-test.log`, `stabilization-test.log`, `data-verification.json`, `deployment.json`, `chrome-live-1600.png`, `chrome-live-1920.png`.
-- 적용 직전 백업: `%APPDATA%/CoupangManager/backups/before-v063-20261201-153231`.
-
-### 이번 문서 작업에서 직접 수행
-
-- 실제 버전 값, 서비스·화면·링크 구현, Git 상태/최근 커밋/기능 변경 목록 확인.
-- 보관된 회귀 235개·웹 26개·안정화 13개 테스트 로그의 통과 결과 확인. 나머지는 이전 개발 턴 실행 기록이며 이번에 재실행하지 않았습니다.
-- 문서만 변경하므로 앱 테스트·빌드·브라우저 검증은 재실행하지 않았습니다. 문서 diff와 공백 오류 검사로 마무리합니다.
-
-브랜치 분리 확인: `codex/collaboration-handoff` 생성·전환 성공. 기존 문서 변경 3개 파일 유지. 기능 코드 변경이 없어 앱 테스트는 재실행하지 않았습니다.
+- `APPDATA=<임시폴더> <web-migration/.venv>/python -B -W ignore -m unittest discover -s tests` → **314개 OK**. `.venv-web`에는 httpx2가 없어 Codex 테스트 venv를 사용했고, 패키지는 설치하지 않았습니다.
+- Node(`C:\Program Files\nodejs`)로 실행:
+  - `tsc --noEmit` OK.
+  - `tests/table.test.cjs` 14, `dashboard.test.cjs` 7, `inbound.test.cjs` 12 통과.
+  - `vite build` 성공.
+  - `webapp/node_modules`는 Codex 작업 폴더로 연결한 junction이며, 커밋 대상이 아닙니다.
+- 마이그레이션: 운영 DB를 `mode=ro`로 열어 backup API로 복사한 뒤 `ensure_schema`를 2회 실행했습니다.
+  - 기존 객체 39개의 정의와 데이터 해시가 같았습니다. 달라진 것은 새 `idx_inbound_*` 인덱스뿐입니다.
+  - 기존 inbounds 459건, integrity ok.
+- Google Chrome("Browser 1", 사용자 선택): 운영 DB 복사본으로 띄운 별도 포트 서버에서 확인했습니다. 검사 범위는 `INBOUND_V070.md` 10절에 있으며, 콘솔 오류는 없었습니다.
+- 실행하지 않은 것: 실제 운영 앱 실행, EXE 빌드, 실제 쿠팡 API 호출, 위 4절 P2 항목.
 
 ## 7. 오류·주의사항
 
-- 문서의 오래된 `현재 버전: 0.6.2` 한 줄을 발견해 실제 코드와 같은 0.6.3으로 정정했습니다. 프로그램 버전을 새로 올린 작업이 아닙니다.
-- 매출은 로켓그로스 출고 주문 API의 **한국시간 결제일 기준, 취소·반품 차감 전 잠정치**입니다. 판매자배송/수동/Excel 출처를 섞지 않습니다.
-- 미수집·검증 필요와 실제 0을 구분합니다. 다른 옵션의 productId/링크를 대입하거나 이름 유사도로 매칭하지 않습니다.
-- 운영 DB: `%APPDATA%/CoupangManager/coupang_manager.db`. DB·API 키 변경/삭제 금지. 이 문서에 키·토큰 값은 기록하지 않습니다.
-- 실행: 기존 `RUN_WITH_PYTHON.cmd` 또는 바탕화면 아이콘 → localhost:18741. 인증 토큰을 우회하거나 문서에 노출하지 않습니다.
-- **Chrome만 사용**합니다. 브라우저 도구에서 웨일도 Chrome 계열로 보일 수 있으며 ID가 바뀝니다. 프로필·실제 탭을 확인하세요.
-- 기존 Tcl 화면 테스트는 제한된 실행 환경에서 오류/건너뜀이 났고 정상 Windows 환경에서 235개 모두 통과했습니다. 환경 실패와 제품 실패를 구분하세요.
-- 검증 폴더의 `deploy_v063.py`, `commit_v063.py`, 이전 패치 스크립트는 이미 실행했습니다. 다음 AI가 무조건 재실행하면 기존 변경을 덮거나 중복 적용할 수 있습니다.
-- 문서나 이전 AI의 성공 설명만으로 현재 정상이라고 판단하지 말고, 다음 작업 시 실제 코드·Git diff·필요한 테스트로 재확인합니다.
+- **기존 입고 데이터:** 기존 `inbounds.inbound_date`는 '기존 입고일'입니다. 도착예정일로 옮기거나 해석하지 마세요.
+- **박스당 수량:** `model_master.pack_qty`는 묶음 수량입니다. 박스당 수량으로 쓰지 마세요.
+- **재고 계산:** 입고 예정 수량을 재고나 `pending`(입고중)에 더하지 마세요. 입고 완료도 재고를 늘리지 않습니다.
+- **스키마 생성:** 웹 앱은 `_ensure_schema`를 실행하지 않습니다. 새 테이블은 반드시 `ensure_inbound_schema` 같은 앱 시작 경로에서 만들어야 합니다.
+- **Windows Python:** `python`/`python3` 명령은 Windows Store 스텁이라 멈춥니다. 테스트 venv 경로를 직접 쓰세요.
+- **기존 리뷰 내용:** 아래 리뷰 절의 테스트 환경 문단(Node 없음, httpx2 없음)은 리뷰 당시 기록입니다. 지금은 위 6절의 방식으로 테스트할 수 있습니다.
+- **운영 DB 경로:** `%APPDATA%/CoupangManager/coupang_manager.db`. 변경·삭제를 금지합니다. 키나 토큰을 문서에 기록하지 마세요.
 
-## 최신 인계: main 순차 개발 전환 (2026-12-03)
+## 코드 리뷰 결과 (2026-12-03 / Claude Code, v0.6.3 기준 · 미해결)
 
-이 절이 앞선 브랜치·미커밋·미푸시 설명보다 우선합니다.
-- 목표: v0.6.3을 유지하며 두 AI가 main에서 순차 개발하는 방식 적용.
-- 확인: 기존 미커밋 파일은 AGENTS.md, HANDOFF.md, VERSION_HISTORY.txt 3개로 모두 앞선 Codex 문서 작업입니다. 사용자에게 보고하고 보존합니다.
-- 원격 fetch 결과: origin/main은 34b4523이며 로컬 main에만 011e286이 있습니다. 원격 추가 변경은 없습니다.
-- 변경: AGENTS.md에 main 순차 개발, 시작 시 pull --ff-only, 종료 시 커밋/push, 강제 push 및 hard reset 금지 규칙 추가.
-- 반영 순서: 문서 변경 커밋 → main 전환 → pull --ff-only → Codex 브랜치 fast-forward 병합 → main push. 실패 시 중단하고 보고합니다. 최종 커밋/원격 반영은 git log와 원격 상태로 확인합니다.
-- 수정 파일: 위 문서 3개만. 기존 기능 커밋 011e286도 main push 대상입니다. 별도 개발 브랜치는 삭제하지 않습니다.
-- 테스트: Git 변경 내용 및 diff --check 검사. 앱 코드 변경이 없어 앱 테스트는 재실행하지 않습니다.
-- 남은 기능/검증 항목: 위 4절 유지. 운영 DB와 API 키는 접근·변경하지 않았습니다.
-
-## 최신 인계: 코드 리뷰 결과 (2026-12-03 / Claude Code)
-
-이 절은 위 절보다 나중에 작성했습니다. 앱 코드는 바꾸지 않았고 `AGENTS.md`, `HANDOFF.md`만 수정했습니다.
+v0.7.0 이전에 작성한 리뷰입니다. 당시 앱 코드는 바꾸지 않았고 `AGENTS.md`, `HANDOFF.md`만 수정했습니다.
 
 - 작업: 전체 구조 파악 및 읽기 전용 코드 리뷰. v0.6.2(`34b4523`) 기준으로 리뷰한 뒤 v0.6.3 `main`(`d5f0ea6`)에서 각 항목이 남아 있는지와 줄 번호를 다시 확인했습니다.
 - Git: Codex의 `codex/collaboration-handoff`는 이미 `main`/`origin/main`(`d5f0ea6`)과 같아 추가 병합이 필요 없었습니다. Claude 리뷰 브랜치 `claude/codex-claude-handoff-c6de29`(`436714c`)는 v0.6.2 기준 문서라 `main`과 충돌하므로 병합하지 않았습니다. 내용은 이 절로 옮겼고, 브랜치는 삭제하지 않고 남겨 두었습니다.

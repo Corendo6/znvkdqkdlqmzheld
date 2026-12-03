@@ -311,7 +311,12 @@ class Application:
         return {'saved':True}
 
     def inbound_history(self):
-        with self.connection() as (db,s):return inbound_core.history(db.conn)
+        with self.connection() as (db,s):
+            rows=inbound_core.history(db.conn)
+            versions={r['id']:fingerprint(r) for r in db.query('SELECT * FROM inbounds')}
+            for row in rows:
+                if 'legacy_id' in row:row['_legacy_version']=versions.get(row['legacy_id'])
+            return rows
 
     def catalog_options(self):
         """Exact option list for picking inbound items. Read-only."""
