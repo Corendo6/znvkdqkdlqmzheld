@@ -1,5 +1,5 @@
 """FastAPI routes for the single local web application."""
-import csv, io, re, secrets, sqlite3
+import csv, io, json, re, secrets, sqlite3
 from pathlib import Path
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse, Response, FileResponse
@@ -59,6 +59,32 @@ def create_app(db_path, token, shutdown=None):
     def pending(body:dict):return svc.pending(body)
     @app.post('/api/inbounds')
     def inbound(body:dict):return svc.inbound(body)
+    @app.get('/api/inbound/overview')
+    def inbound_overview():return svc.inbound_overview()
+    @app.post('/api/inbound/shipments')
+    def inbound_save(body:dict):return svc.inbound_save(body)
+    @app.post('/api/inbound/shipments/delete')
+    def inbound_delete(body:dict):return svc.inbound_delete(body)
+    @app.get('/api/inbound/shipments/{shipment_id}/events')
+    def inbound_events(shipment_id:int):return svc.inbound_events(shipment_id)
+    @app.post('/api/inbound/rules')
+    def inbound_rule(body:dict):return svc.inbound_rule(body)
+    @app.get('/api/inbound/history')
+    def inbound_history():return svc.inbound_history()
+    @app.get('/api/inbound/options')
+    def inbound_options():return svc.catalog_options()
+    @app.post('/api/inbound/import/{stage}')
+    async def inbound_import(stage:str,request:Request,filename:str='upload.csv',decisions:str='{}'):
+        if stage not in ('preview','commit'):raise ValueError('가져오기 단계를 확인하세요.')
+        content=bytearray()
+        async for part in request.stream():
+            content.extend(part)
+            if len(content)>20*1024*1024:raise HTTPException(413,'파일은 20MB 이하입니다.')
+        if stage=='preview':return await run_in_threadpool(svc.inbound_import_preview,bytes(content),filename)
+        try:choices=json.loads(decisions)
+        except ValueError:raise ValueError('가져오기 선택값을 확인하세요.') from None
+        if not isinstance(choices,dict) or any(v not in ('create','update','skip') for v in choices.values()):raise ValueError('가져오기 선택값을 확인하세요.')
+        return await run_in_threadpool(svc.inbound_import_commit,bytes(content),filename,choices)
     @app.get('/api/margin')
     def margin():return svc.margin()
     @app.post('/api/margin/profile')
@@ -99,7 +125,7 @@ def create_app(db_path, token, shutdown=None):
     def open_local(kind:str):return svc.open_local(kind)
     @app.get('/api/export/{table}')
     def export(table:str):
-        rows=svc.inventory() if table=='inventory' else svc.margin() if table=='margin' else svc.rows(table,export=True)
+        rows=svc.inventory() if table=='inventory' else svc.margin() if table=='margin' else svc.inbound_history() if table=='inbound-history' else svc.rows(table,export=True)
         buf=io.StringIO(newline='');writer=csv.writer(buf)
         cols=[k for k in rows[0] if not k.startswith('_') and k not in ('gross','search_product')] if rows else []
         writer.writerow(cols)

@@ -21,6 +21,7 @@ import business_core as core
 import daily_comparison
 import dashboard_read
 import gross_margin
+import inbound_core
 import inventory_core as rocket_inventory
 import rocket_sales
 
@@ -59,6 +60,13 @@ class Application:
         self.lock=threading.RLock()
         self.cancel_event=threading.Event()
         self.job={'busy':False,'message':'대기 중','result':{},'errors':[]}
+        self.ensure_inbound_schema()
+
+    def ensure_inbound_schema(self):
+        """v0.7.0 additive tables only. Existing tables and rows are not touched."""
+        with closing(sqlite3.connect(self.path,timeout=30)) as conn:
+            conn.execute('PRAGMA busy_timeout=30000')
+            with conn:inbound_core.ensure_schema(conn)
 
     @contextmanager
     def connection(self,write=False):
@@ -140,7 +148,14 @@ class Application:
     def inventory(self):
         with self.connection() as (db,s):
             rows=rocket_inventory.build_rows(s)
-            for row in rows:row['urgent']=rocket_inventory.urgent_stock(row)
+            planned=inbound_core.planned_by_option(db.conn)
+            for row in rows:
+                row['urgent']=rocket_inventory.urgent_stock(row)
+                # Shown beside the manual 입고중 value; never added to stock, 입고중 or 권장입고.
+                entry=planned.get(str(row.get('option_id') or ''))
+                row['planned_inbound']=entry['quantity'] if entry else None
+                row['planned_inbound_state']=('수량 미입력 포함' if not entry['complete'] else '입고 건 '+str(entry['shipments'])+'건') if entry else '등록 없음'
+                row['planned_inbound_date']=entry['next_date'] if entry else None
             self.profile_versions(db,[r['gross'] for r in rows])
             return rows
 
@@ -262,6 +277,78 @@ class Application:
                 (day,payload.get('category',''),model,quantity,payload.get('memo','')))
         return {'saved':True}
 
+    # ------------------------------------------------------------ v0.7.0 inbound shipments
+    def inbound_overview(self):
+        with self.connection() as (db,s):
+            today=inbound_core.today_kst()
+            shipments=inbound_core.list_shipments(db.conn,today)
+            centers=sorted({x['center'] for x in shipments if x['center']})
+            return {'today':today.isoformat(),'summary':inbound_core.summary(shipments,today),'shipments':shipments,
+                    'rules':inbound_core.rules(db.conn),'centers':centers,'statuses':list(inbound_core.STATUSES)}
+
+    def inbound_save(self,payload):
+        with self.connection(True) as (db,s):
+            if payload.get('id'):
+                return inbound_core.update(db.conn,int(payload['id']),payload,payload.get('_version'))
+            return {'id':inbound_core.create(db.conn,payload,'manual')}
+
+    def inbound_delete(self,payload):
+        with self.connection(True) as (db,s):
+            shipment_id=int(payload.get('id') or 0)
+            if inbound_core.shipment_version(db.conn,shipment_id)!=payload.get('_version'):
+                raise ValueError('입고 건이 변경됐거나 없습니다. 새로고침하세요.')
+            self.backup()
+            inbound_core.delete(db.conn,shipment_id,payload.get('_version'))
+        return {'deleted':1}
+
+    def inbound_events(self,shipment_id):
+        with self.connection() as (db,s):return inbound_core.events(db.conn,shipment_id)
+
+    def inbound_rule(self,payload):
+        with self.connection(True) as (db,s):
+            if payload.get('delete'):inbound_core.delete_rule(db.conn,payload.get('model'))
+            else:inbound_core.save_rule(db.conn,payload.get('model'),payload.get('units_per_box'),payload.get('memo',''))
+        return {'saved':True}
+
+    def inbound_history(self):
+        with self.connection() as (db,s):return inbound_core.history(db.conn)
+
+    def catalog_options(self):
+        """Exact option list for picking inbound items. Read-only."""
+        with self.connection() as (db,s):
+            known=inbound_core.catalog(db.conn)
+            rows=db.query("SELECT option_id,product_name,option_name,model,fulfillment_type FROM products WHERE COALESCE(TRIM(option_id),'')<>'' ORDER BY fulfillment_type<>'로켓그로스',product_name,option_name")
+            seen=set();result=[]
+            for r in rows:
+                oid=str(r['option_id']).strip()
+                if oid in seen:continue
+                seen.add(oid);entry=known.get(oid,{})
+                result.append({'option_id':oid,'product_name':r['product_name'] or '','option_name':r['option_name'] or '',
+                               'model':entry.get('model',''),'model_ambiguous':len(entry.get('models',()))>1,'fulfillment_type':r['fulfillment_type'] or ''})
+            return result
+
+    @staticmethod
+    def table_rows(content,filename):
+        if len(content)>20*1024*1024:raise ValueError('파일은 20MB 이하로 지정하세요.')
+        if str(filename).lower().endswith(('.xlsx','.xlsm')):
+            from openpyxl import load_workbook
+            wb=load_workbook(io.BytesIO(content),read_only=True,data_only=True)
+            try:return [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)]
+            finally:wb.close()
+        try:text=content.decode('utf-8-sig')
+        except UnicodeDecodeError:text=content.decode('cp949')
+        return list(csv.reader(io.StringIO(text)))
+
+    def inbound_import_preview(self,content,filename):
+        rows=self.table_rows(content,filename)
+        with self.connection() as (db,s):return inbound_core.preview(db.conn,rows)
+
+    def inbound_import_commit(self,content,filename,decisions):
+        rows=self.table_rows(content,filename)
+        with self.connection(True) as (db,s):
+            self.backup()
+            return inbound_core.commit_import(db.conn,rows,decisions or {},str(filename))
+
     def profile(self,payload):
         model=str(payload.get('model','')).strip()
         if not model:raise ValueError('모델을 지정하세요.')
@@ -382,6 +469,7 @@ class Application:
                     with closing(sqlite3.connect(prepared)) as dest:src.backup(dest)
                 db=core.Database(prepared)
                 try:
+                    with db.conn:inbound_core.ensure_schema(db.conn)
                     if db.one('PRAGMA integrity_check')[0]!='ok':raise ValueError('초기 DB 검증에 실패했습니다.')
                     backup=self.backup()
                     with closing(sqlite3.connect(self.path,timeout=30)) as target:db.conn.backup(target)
