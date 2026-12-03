@@ -9,12 +9,26 @@
   - `templates/입고_가져오기_예시.csv`: 입고번호 2건, 품목 3행의 작성 예시입니다. 예시 값은 가상 값이므로 실제로 가져오지 마세요.
 - **열 구성:** 입고번호, 입고센터, 도착예정일, 입고 상태, 옵션 ID, 모델명, 상품명, 입고 수량, 박스 수, 비고. 모두 `inbound_core.IMPORT_COLUMNS`의 첫 이름과 같습니다.
 - **화면 버튼:** `webapp/src/pages/Inbound.tsx`에 '양식 받기' 버튼(`downloadTemplate`, `IMPORT_TEMPLATE_HEADERS`)을 추가했습니다. 브라우저에서 같은 머리글의 CSV를 만들어 내려받게 합니다.
-- **빌드 미반영:** `webapp/static`을 **다시 빌드하지 않았습니다.** 이 PC에는 `webapp/node_modules`가 없습니다. 이전 기록의 junction 대상인 Codex 작업 폴더도 없습니다. 따라서 실행 중인 앱에는 아직 버튼이 보이지 않습니다. 다음 작업자가 의존성을 설치하고(사용자 승인 필요) `tsc --noEmit`과 `vite build`를 실행한 뒤 `webapp/static`을 커밋해야 합니다.
+- **빌드 반영 완료:**
+  - 사용자 승인을 받아 `webapp`에서 `npx pnpm@10 install --frozen-lockfile`로 의존성을 설치했습니다(pnpm v10.34.9).
+    - `pnpm-workspace.yaml`의 `allowBuilds` 설정 때문에 pnpm 9로는 실패하고, pnpm 10이 필요합니다.
+    - `node_modules`는 git에서 제외되어 있습니다.
+  - 빌드 결과 `webapp/static/assets/index-DqqvnpJP.js`를 커밋했습니다. CSS 해시는 그대로입니다.
 - **테스트 추가:** `tests/test_inbound_v070.py`에 `ImportTemplateTests` 2개를 추가했습니다.
   - 양식 머리글이 모두 인식되는지와 TSX 버튼의 머리글이 같은지 확인합니다.
   - 예시 파일이 오류 없이 파싱되는지 확인합니다.
 - **직접 실행한 검증:** 이 모듈은 상단에서 `backend`를 import하는데, `.venv-web`에 httpx2가 없어 그대로는 실행되지 않습니다. 그래서 `ImportTemplateTests` 클래스만 떼어 `.venv-web` Python(APPDATA는 임시 폴더)으로 실행했고, **2개 OK**였습니다.
-- **미실행:** 전체 unittest, `tsc`, vite 빌드, Node 테스트, Chrome 화면 확인, 실제 업로드.
+- **프런트엔드 검증:**
+  - `tsc --noEmit` OK.
+  - Node 테스트: table 14, dashboard 7, inbound 12개 통과.
+  - `vite build` 성공.
+- **Google Chrome 검증:** 임시 APPDATA와 fixture 스키마로 만든 빈 테스트 DB를 쓰는 서버(127.0.0.1:18799)에서 확인했습니다.
+  - 입고 관리 툴바에 '양식 받기' 버튼이 표시되었습니다.
+  - 버튼이 만드는 파일을 가로채 확인했습니다. 파일명 `입고_가져오기_양식.csv`, UTF-8 BOM, 머리글은 저장소 양식과 같았습니다.
+  - 콘솔 오류는 없었습니다.
+  - 실제 파일 저장 대화상자는 거치지 않았습니다.
+- **미리보기 API:** 예시 CSV를 UTF-8과 CP949로 각각 `/api/inbound/import/preview`에 보냈습니다. 두 경우 모두 2건 신규, 오류 0, 미인식 열 0이었습니다. 반영(commit)은 하지 않았습니다.
+- **미실행:** 전체 unittest(`.venv-web`에 httpx2 없음), 운영 앱 실행, 실제 파일 선택창 업로드.
 
 ## 1. 현재 버전과 작업 목표
 
