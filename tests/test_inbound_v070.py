@@ -349,7 +349,7 @@ class ImportTemplateTests(unittest.TestCase):
         headers = self.read('입고_가져오기_양식.csv')[0]
         self.assertEqual(inbound_core.ignored_columns(headers), [])
         mapping = inbound_core.map_columns(headers)
-        self.assertEqual(set(mapping), {'shipment_no', 'center', 'expected_date', 'status', 'option_id', 'model', 'product_name', 'planned_qty', 'box_count', 'memo'})
+        self.assertEqual(set(mapping), {'shipment_no', 'center', 'expected_date', 'status', 'option_id', 'model', 'product_name', 'planned_qty', 'actual_boxes', 'memo'})
         source = (ROOT / 'webapp/src/pages/Inbound.tsx').read_text(encoding='utf-8')
         self.assertIn('[' + ', '.join(f"'{h}'" for h in headers) + ']', source)
 

@@ -179,3 +179,15 @@ v0.7.0 이전에 작성한 리뷰입니다. 당시 앱 코드는 바꾸지 않�
   - 조치: `inbound_core.py`에 `WING_STATUSES`와 `status_value`를 추가했습니다(`입고생성완료` → 입고 예정, 공백 없는 상태 허용). 알 수 없는 값은 계속 오류로 처리합니다.
   - 테스트: `test_import_wing_export_status_and_columns`를 추가했습니다. 실제 파일을 운영 DB 백업 복사본에 미리보기·반영해 보니 오류 0건, 입고 건 2개(44개, 150개)가 생성됐습니다. 전체 Python 315개가 통과했습니다.
 - **남은 확인:** WING의 다른 상태값(진행·완료·취소 등)이 들어 있는 실제 파일은 아직 보지 못했습니다. 나오면 `WING_STATUSES`에 근거와 함께 추가합니다.
+
+## 입고 CSV 양식 개정 (2026-12-03 / Claude Code, 사용자 결정 반영)
+
+- 입고 상태: 양식에는 WING에 보이는 값(예: `입고생성완료`)을 그대로 적습니다. 매핑은 `inbound_core.WING_STATUSES`(커밋 `1376f91`)입니다.
+- 박스 수: 사용자 확인 결과 **품목별** 박스 수입니다.
+  - 양식 열을 `품목 박스 수`로 바꿨습니다.
+  - `IMPORT_COLUMNS['actual_boxes']`를 추가하고, `parse_table`이 이 값을 `clean_item`에 넘깁니다.
+  - 기존 `박스 수` 열은 예전처럼 입고 건 전체 박스 수(`box_count`)로 읽습니다.
+  - '빈 값만 보완'(`merge_existing`)은 `actual_boxes`를 채우지 않습니다(미구현).
+- 양식·예시 파일과 버튼 머리글(`Inbound.tsx` `IMPORT_TEMPLATE_HEADERS`)을 갱신했고, `webapp/static`을 다시 빌드했습니다.
+- 검증: 예시 파일과 사용자 파일 사본(`로켓입고_20261203_새양식.csv`)을 `parse_table`로 읽어 오류 0건, 품목별 박스 수 반영을 확인했습니다.
+- 사용자 요청으로 실행하지 않은 것: unittest, tsc, Node 테스트, Chrome 확인.

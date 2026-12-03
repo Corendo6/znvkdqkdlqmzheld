@@ -580,6 +580,7 @@ IMPORT_COLUMNS = {
     'planned_qty': ('입고 수량', '입고수량', '입고 예정 수량', '입고예정수량', '예정 수량', '예정수량', '수량', 'planned_qty'),
     'confirmed_qty': ('실제 확인 수량', '확인 수량', 'confirmed_qty'),
     'box_count': ('박스 수', '박스수', 'box_count'),
+    'actual_boxes': ('품목 박스 수', '품목박스수', 'actual_boxes'),
     'memo': ('비고', '메모', 'memo'),
 }
 
@@ -624,7 +625,7 @@ def parse_table(rows):
             header = clean_header({k: value.get(k) for k in ('shipment_no', 'center', 'expected_date', 'arrived_date', 'status', 'box_count', 'memo')}
                                   | {'shipment_no': number})
             header.pop('memo')
-            item = clean_item({k: value.get(k) for k in ('product_name', 'option_id', 'model', 'planned_qty', 'confirmed_qty')}
+            item = clean_item({k: value.get(k) for k in ('product_name', 'option_id', 'model', 'planned_qty', 'confirmed_qty', 'actual_boxes')}
                               | {'memo': value.get('memo')}, line - 1)
         except ValueError as exc:
             errors.append({'line': line, 'shipment_no': number, 'error': str(exc)})

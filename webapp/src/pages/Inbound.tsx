@@ -169,7 +169,7 @@ function PackRules({ ui, rules }: { ui: UI; rules: Row[] }) {
 }
 
 // Header names must stay in inbound_core.IMPORT_COLUMNS. 입고번호 is required; one of 옵션 ID·모델명·상품명 per row.
-const IMPORT_TEMPLATE_HEADERS = ['입고번호', '입고센터', '도착예정일', '입고 상태', '옵션 ID', '모델명', '상품명', '입고 수량', '박스 수', '비고'];
+const IMPORT_TEMPLATE_HEADERS = ['입고번호', '입고센터', '도착예정일', '입고 상태', '옵션 ID', '모델명', '상품명', '입고 수량', '품목 박스 수', '비고'];
 
 function downloadTemplate() {
     const blob = new Blob(['﻿' + IMPORT_TEMPLATE_HEADERS.join(',') + '\r\n'], { type: 'text/csv;charset=utf-8' });
