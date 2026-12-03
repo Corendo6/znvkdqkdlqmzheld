@@ -243,14 +243,15 @@ class InboundTests(unittest.TestCase):
                                   ['888', '2026-12-11', '', '111', '', '열'],
                                   ['', '2026-12-11', '', '111', '', '5']])
         preview = self.c.post('/api/inbound/import/preview?filename=a.csv', content=content).json()
-        self.assertEqual(preview['counts'], {'groups': 1, 'new': 1, 'existing': 0, 'errors': 2})
+        self.assertEqual(preview['counts'], {'groups': 2, 'new': 1, 'existing': 0, 'errors': 2})
+        self.assertTrue(next(g for g in preview['groups'] if g['shipment_no']=='888')['invalid'])
         done = self.c.post('/api/inbound/import/commit?filename=a.csv', content=content).json()
         self.assertEqual(done['created'], 1)
         s = self.overview()['shipments'][0]
         self.assertEqual((s['source'], s['expected_date'], s['planned_total']), ('file', '2026-12-10', 450))
         # Same file again: existing shipment is skipped by default.
         again = self.c.post('/api/inbound/import/commit?filename=a.csv', content=content).json()
-        self.assertEqual((again['created'], again['skipped']), (0, [LONG_NO]))
+        self.assertEqual((again['created'], again['skipped']), (0, [LONG_NO, '888']))
         self.assertEqual(len(self.overview()['shipments']), 1)
         # Manual edit, then update from a file with a different center: blank fills, edits stay.
         items = [{**i} for i in s['items']]

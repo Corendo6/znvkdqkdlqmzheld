@@ -33,6 +33,8 @@ def load_context(db):
     def load():
         model_map = {oid.strip(): str(model or '').strip()
                      for oid, model in read_models.option_models(db.conn).items()}
+        columns = {r[1] for r in db.conn.execute('PRAGMA table_info(option_model_map)')}
+        manual_models = {str(r[0]).strip(): str(r[1]).strip() for r in db.conn.execute("SELECT option_id,model FROM option_model_map WHERE source='manual' AND COALESCE(TRIM(model),'')<>''")} if 'source' in columns else {}
         profiles = {str(r['model'] or '').strip(): dict(r)
                     for r in db.query('SELECT * FROM gross_margin_profiles')}
         refs = {}
@@ -40,7 +42,7 @@ def load_context(db):
             refs.setdefault(str(row['model'] or '').strip(), dict(row))
         rates = [dict(r) for r in db.query('SELECT * FROM fulfillment_rates ORDER BY min_price DESC,id')]
         commission = number(db.setting('commission_rate', '7.8'))
-        return dict(model_map=model_map, profiles=profiles, refs=refs, rates=rates,
+        return dict(model_map=model_map, manual_models=manual_models, profiles=profiles, refs=refs, rates=rates,
                     commission=7.8 if commission is None else commission)
     context = read_models.cached_read(db.conn, 'gross_margin_context', load)
     return dict(context, sizes={})
@@ -78,7 +80,7 @@ def evaluate(product, context, allow_reference_price=True):
     """Calculate from the stored product price, without changing product or DB."""
     p = dict(product)
     oid = str(p.get('option_id') or '').strip()
-    model = str(p.get('model') or '').strip() or context['model_map'].get(oid, '')
+    model = context.get('manual_models', {}).get(oid) or str(p.get('model') or '').strip() or context['model_map'].get(oid, '')
     profile, ref = context['profiles'].get(model, {}), context['refs'].get(model, {})
     size, size_source = _size(model, profile, ref, context)
     sale = number(p.get('sale_price'))

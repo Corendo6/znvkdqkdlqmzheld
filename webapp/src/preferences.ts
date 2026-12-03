@@ -25,3 +25,18 @@ export function usePreference<T>(key: string, initial: T) {
     }, [key, value]);
     return [value, setValue] as const;
 }
+
+// Legacy date strings cannot distinguish automatic defaults from user choices.
+// Keep them untouched; only explicit choices in this new key pin the date.
+export function datePreference(key: string, initial: string) {
+    const stored = readPreference<{manual?: boolean; value?: string}>('date:v071:' + key, {});
+    return stored.manual && /^\d{4}-\d{2}-\d{2}$/.test(stored.value || '') ? stored.value! : initial;
+}
+export function useDatePreference(key: string, initial: string) {
+    const [value, update] = useState(() => datePreference(key, initial));
+    const setValue = (next: string) => {
+        update(next);
+        try { localStorage.setItem('cm:v062:date:v071:' + key, JSON.stringify({manual: true, value: next})); } catch {}
+    };
+    return [value, setValue] as const;
+}

@@ -210,7 +210,7 @@ function ImportPreview({ ui, file, data, onDone, onCancel }: { ui: UI; file: Fil
     return <div className="import-preview">
         <p className="hint">파일: <b>{file.name}</b> · 입고번호별 {data.counts.groups}건 (신규 {data.counts.new} · 기존 {data.counts.existing}) · 오류 {data.counts.errors}건. 파일에 없는 값은 만들지 않습니다. 기존 건은 기본으로 건너뛰며, ‘빈 값만 보완’은 비어 있는 항목만 채우고 이미 입력된 값은 바꾸지 않습니다.</p>
         {(data.ignored_columns || []).length > 0 && <p className="hint">인식하지 못해 가져오지 않는 열: <b>{data.ignored_columns.join(', ')}</b></p>}
-        {data.errors.length > 0 && <details open className="import-errors"><summary>오류 {data.errors.length}건 — 해당 행은 가져오지 않습니다</summary><ul>{data.errors.map((e: Row, i: number) => <li key={i}>{e.line}행: {e.error}</li>)}</ul></details>}
+        {data.errors.length > 0 && <details open className="import-errors"><summary>오류 {data.errors.length}건 — 오류가 있는 입고번호 전체를 가져오지 않습니다</summary><ul>{data.errors.map((e: Row, i: number) => <li key={i}>{e.line}행: {e.error}</li>)}</ul></details>}
         <table className="change-table"><thead><tr><th>입고번호</th><th>도착예정일</th><th>센터</th><th>품목</th><th>예정 수량</th><th>확인</th><th>처리</th></tr></thead><tbody>{data.groups.map((g: Row) => <tr key={g.shipment_no} className={g.invalid ? 'invalid' : ''}>
             <td>{g.shipment_no}</td><td>{g.expected_date || '미지정'}</td><td>{g.center || '미등록'}</td><td>{g.item_count}</td><td>{g.planned_total.toLocaleString()}</td>
             <td>{g.invalid ? '오류' : g.existing_id ? `기존 건 #${g.existing_id}` : '신규'}{g.unknown_options.length > 0 && <small> · 미확인 옵션 {g.unknown_options.length}</small>}</td>

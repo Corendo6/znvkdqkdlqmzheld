@@ -1,3 +1,16 @@
+# 최신 인계 — v0.7.1 안정화 (2026-12-03 / Codex)
+
+1. 버전/목표: v0.7.1, 입고·매출 데이터 검증 및 수동값 보호. main 순차 작업.
+2. 완료: 입고번호 전체 오류 차단, 긴 숫자형 번호 거부, CSV 해시 중복 차단/전체 트랜잭션, 자동/수동 날짜 구분, 기존 모델 매핑/링크 보존, 수동 모델 마진 우선. Claude CSV 양식 및 버튼 보존.
+3. 위치: inbound_core.shipment_number/parse_table, service.Application.import_file, business_core.Database._ensure_schema, gross_margin.load_context/evaluate, preferences.useDatePreference, Sales. 신규 테스트 test_stabilization_v071.py, stabilization.test.cjs. 코드 상세는 STABILIZATION_V071.md.
+4. 남은 작업: P1 실제 Chrome 최종 UI 전체 검증(미저장 대화상자 도구 timeout), CSV/XLSX 파일 선택창, 두 해상도. P2 Retry-After·동기화 commit/상태 잠금·포트충돌 검증 및 수정. 백업 자동 삭제 미적용. 전체 지시 완료 아님.
+5. Git: Claude 73716ff/a32617c를 기반으로 main에 통합. 이번 커밋 제목은 fix: stabilize inbound imports and preserve manual data for v0.7.1. 최종 SHA 및 push는 git log/status로 확인. 수정 파일 전체 목록은 STABILIZATION_V071.md. 운영 DB/키/테스트 임시 파일은 커밋하지 않음.
+6. 테스트: Python235+91=326 OK, 프론트36 OK, 타입/빌드 OK. 초기 제한 환경 실패와 최종 재검증을 구분하며 자세한 결과는 보고서 참조. 운영 DB 해시 대조/실제 API 호출/최종 브라우저 전체 검증 미실행.
+7. 주의: 이전 날짜 키를 삭제하지 않았으나 자동/수동 구별 불가로 새 키를 사용(날짜 재선택 필요). CSV 해시 이력은 새 수입부터 유효. manual 매핑만 마진 우선; 자동 우선순위 전체 변경 없음. 운영 DB/키 접근·변경 금지. 작업 사본 v071-work의 임시 서버/DB/스크립트를 운영에 복사하지 말 것.
+
+아래는 보존한 Claude v0.7.0 인계 기록입니다. 최신 상태는 위 내용과 STABILIZATION_V071.md를 우선합니다.
+
+---
 # 개발 인수인계
 
 최종 업데이트: 2026-12-03 / Claude Code (v0.7.0 로켓그로스 입고 관리 + 가져오기 CSV 양식)

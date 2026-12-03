@@ -425,17 +425,31 @@ class Application:
             if kind=='csv':
                 try:text=content.decode('utf-8-sig')
                 except UnicodeDecodeError:text=content.decode('cp949')
-                count=0
-                for row in csv.DictReader(io.StringIO(text)):
-                    d=row.get('날짜') or row.get('sale_date');model=row.get('모델명') or row.get('옵션명') or row.get('model')
-                    if not d or not model:continue
-                    date.fromisoformat(d)
-                    method=row.get('판매방식') or row.get('method') or '로켓그로스';oid=row.get('옵션 ID') or row.get('옵션ID') or row.get('option_id') or ''
+                digest=hashlib.sha256(content).hexdigest()
+                key='sales_csv_import:'+digest
+                if db.setting(key):return {'inserted':0,'duplicate':True,'message':'이미 가져온 동일 CSV입니다. 기존 기록을 유지했습니다.'}
+                prepared=[];errors=[]
+                for line,row in enumerate(csv.DictReader(io.StringIO(text)),2):
+                    try:
+                        d=inbound_core.iso_date(row.get('날짜') or row.get('sale_date'))
+                        model=str(row.get('모델명') or row.get('옵션명') or row.get('model') or '').strip()
+                        if not d or not model:raise ValueError('날짜와 모델명이 필요합니다.')
+                        method=row.get('판매방식') or row.get('method') or '로켓그로스'
+                        if method not in ('로켓그로스','판매자배송'):raise ValueError('판매방식을 확인하세요.')
+                        oid=str(row.get('옵션 ID') or row.get('옵션ID') or row.get('option_id') or '').strip()
+                        revenue=finite(row.get('매출(원)') or row.get('매출') or row.get('revenue') or 0,False)
+                        orders=finite(row.get('주문') or row.get('orders') or 0,False,True)
+                        qty=finite(row.get('판매량') or row.get('quantity') or 0,False,True)
+                        prepared.append((d,model,method,revenue,orders,qty,oid,row.get('쿠팡 옵션명') or row.get('option_name') or '','csv'))
+                    except ValueError as exc:errors.append(f'{line}행: {exc}')
+                if errors:raise ValueError('CSV 전체 저장 취소 — '+ '; '.join(errors))
+                if not prepared:raise ValueError('가져올 매출 행이 없습니다.')
+                for record in prepared:
+                    d,model,method,_,_,_,oid,_,_=record
                     rocket_sales.prefer_external_sale(db.conn,d,model,method,oid)
-                    db.conn.execute('INSERT INTO sales(sale_date,model,method,revenue,orders,quantity,option_id,option_name,source) VALUES (?,?,?,?,?,?,?,?,?)',
-                        (d,model,method,finite(row.get('매출(원)') or row.get('매출') or row.get('revenue') or 0,False,negative=True),finite(row.get('주문') or row.get('orders') or 0,False,negative=True),finite(row.get('판매량') or row.get('quantity') or 0,False,negative=True),oid,row.get('쿠팡 옵션명') or row.get('option_name') or '','csv'))
-                    count+=1
-                return {'inserted':count}
+                    db.conn.execute('INSERT INTO sales(sale_date,model,method,revenue,orders,quantity,option_id,option_name,source) VALUES (?,?,?,?,?,?,?,?,?)',record)
+                db.conn.execute('INSERT INTO settings(key,value) VALUES (?,?)',(key,json.dumps({'filename':filename,'source':'csv','rows':len(prepared),'at':datetime.now().isoformat()})))
+                return {'inserted':len(prepared),'duplicate':False,'skipped':0}
             from openpyxl import load_workbook
             wb=load_workbook(io.BytesIO(content),read_only=True,data_only=True)
             results={}

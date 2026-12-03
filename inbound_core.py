@@ -99,11 +99,13 @@ def shipment_number(value):
     """Keep long Coupang numbers as exact strings. Reject Excel float/exponent damage."""
     if value is None:
         return None
-    if isinstance(value, float):
+    if isinstance(value, (float, bool)) or (isinstance(value, int) and len(str(abs(value))) > 15):
         raise ValueError('입고번호가 숫자(소수)로 저장되어 자릿수가 손실됐을 수 있습니다. 파일에서 입고번호 열을 텍스트로 바꾸세요.')
     raw = re.sub(r'\s+', '', str(value))
     if not raw:
         return None
+    if re.fullmatch(r'[+-]?\d+(?:\.\d+)?[eE][+-]?\d+', raw):
+        raise ValueError('입고번호 형식 오류: 지수표기는 허용하지 않습니다. Excel 열을 텍스트로 지정하세요.')
     if re.fullmatch(r'\d+\.0+', raw):
         raw = raw.split('.')[0]
     if not NUMBER_PATTERN.fullmatch(raw):
@@ -589,12 +591,14 @@ def ignored_columns(headers):
 
 def parse_table(rows):
     """rows: list of raw value lists; first non-empty row is the header. Returns preview groups."""
-    rows = [list(r) for r in rows if any(text(v) for v in r)]
+    numbered = [(n, list(r)) for n, r in enumerate(rows, 1) if any(text(v) for v in r)]
+    rows = [r for _, r in numbered]
     if not rows:
         raise ValueError('가져올 자료가 없습니다.')
     mapping = map_columns(rows[0])
-    groups, errors = {}, []
-    for line, raw in enumerate(rows[1:], start=2):
+    groups, errors, invalid_numbers = {}, [], set()
+    for line, raw in numbered[1:]:
+        number = None
         value = {f: (raw[i] if i < len(raw) else None) for f, i in mapping.items()}
         try:
             number = shipment_number(value.get('shipment_no'))
@@ -606,20 +610,26 @@ def parse_table(rows):
             item = clean_item({k: value.get(k) for k in ('product_name', 'option_id', 'model', 'planned_qty', 'confirmed_qty')}
                               | {'memo': value.get('memo')}, line - 1)
         except ValueError as exc:
-            errors.append({'line': line, 'error': str(exc)})
+            errors.append({'line': line, 'shipment_no': number, 'error': str(exc)})
+            if number:
+                invalid_numbers.add(number)
+                groups.setdefault(number, {'header': clean_header({'shipment_no': number}), 'items': [], 'lines': []})
+                groups[number]['lines'].append(line)
             continue
         group = groups.setdefault(number, {'header': header, 'items': [], 'lines': []})
-        for key in ('center', 'expected_date', 'arrived_date', 'box_count'):
+        for key in ('center', 'expected_date', 'arrived_date', 'box_count', 'status'):
             mine, theirs = group['header'][key], header[key]
             if mine in (None, ''):
                 group['header'][key] = theirs
             elif theirs not in (None, '') and theirs != mine:
-                errors.append({'line': line, 'error': f'입고번호 {number}의 {key} 값이 다른 행과 다릅니다: {mine} / {theirs}'})
+                invalid_numbers.add(number)
+                errors.append({'line': line, 'other_lines': list(group['lines']), 'field': key, 'stored': mine, 'incoming': theirs, 'error': f'입고번호 {number}의 {IMPORT_COLUMNS.get(key, (key,))[0]} 값이 다른 행({group["lines"]})과 다릅니다: {mine} / {theirs}'})
         if header['status'] != '입고 예정' and group['header']['status'] == '입고 예정':
             group['header']['status'] = header['status']
         group['items'].append(item)
         group['lines'].append(line)
     for number, group in groups.items():
+        group['invalid'] = number in invalid_numbers
         try:
             clean_items(group['items'])
         except ValueError as exc:

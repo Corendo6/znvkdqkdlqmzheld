@@ -3,14 +3,14 @@ import { Package, ArrowUpRight, Download, Plus } from 'lucide-react';
 import { Button } from '../button';
 import { api, json, download, DataTable, Form, Details, ProductImage, labels, show, type Row, type Field } from '../shared';
 import { type UI, useData, Loading, Tabs, Columns, exportTable, copyRows, remove, dayAgo, productKeys, inventoryKeys, marginKeys } from '../pageSupport';
-import { usePreference } from '../preferences';
+import { usePreference, useDatePreference } from '../preferences';
 import { SalesKpis, SalesTrend, SalesRankings, OptionActions } from '../components/SalesSummary';
 import { matches } from '../tableLogic';
 export function Sales({ ui, initialTab }: {
     ui: UI;
     initialTab?: string;
 }) {
-    const [tab, setTab] = usePreference('sales:daily-tab', 'ledger'), [from, setFrom] = usePreference('sales:from', dayAgo(30)), [to, setTo] = usePreference('sales:to', dayAgo(1)), [method, setMethod] = usePreference('sales:method', '전체'), [selected, setSelected] = useState<Row[]>([]);
+    const [tab, setTab] = usePreference('sales:daily-tab', 'ledger'), [from, setFrom] = useDatePreference('sales:from', dayAgo(30)), [to, setTo] = useDatePreference('sales:to', dayAgo(1)), [method, setMethod] = usePreference('sales:method', '전체'), [selected, setSelected] = useState<Row[]>([]);
     useEffect(() => { if (['ledger', 'coverage'].includes(initialTab || ''))
         setTab(initialTab!); }, [initialTab, ui.target]);
     const { data, error } = useData('rows/sales', ui.revision);
@@ -21,7 +21,7 @@ export function Sales({ ui, initialTab }: {
 export function Comparison({ ui }: {
     ui: UI;
 }) {
-    const [base, setBase] = usePreference('sales:base', dayAgo(1)), [previous, setPrevious] = usePreference('sales:previous', dayAgo(2));
+    const [base, setBase] = useDatePreference('sales:base', dayAgo(1)), [previous, setPrevious] = useDatePreference('sales:previous', dayAgo(2));
     const [direction, setDirection] = usePreference('sales:direction', 'all');
     const { data, error } = useData('sales/compare?' + new URLSearchParams({ base, previous }), ui.revision);
     const comparisonRows = (data?.rows || []).map((r: Row) => ({ ...r, base_quantity: r.quantity, base_revenue: r.revenue }));

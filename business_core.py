@@ -34,7 +34,7 @@ import read_models
 import product_search
 
 APP_NAME = "쿠팡 관리 프로그램"
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 
 
 def resource_path(*parts):
@@ -527,7 +527,8 @@ class Database:
                            SET link='https://www.coupang.com/vp/products/' || TRIM(exposed_product_id)
                                     || '?vendorItemId=' || TRIM(option_id)
                            WHERE COALESCE(TRIM(exposed_product_id),'')<>''
-                             AND COALESCE(TRIM(option_id),'')<>''""")
+                             AND COALESCE(TRIM(option_id),'')<>''
+                             AND COALESCE(TRIM(link),'')=''""")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_products_option_id ON products(option_id)")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_products_fulfillment ON products(fulfillment_type)")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_products_item_id ON products(item_id)")
@@ -719,21 +720,11 @@ class Database:
 
         # Build the stable vendorItemId -> model mapping from the user's existing
         # product table. Manual mappings are never overwritten by this migration.
-        map_rows = self.conn.execute("""SELECT option_id,model FROM products
-                                        WHERE COALESCE(TRIM(option_id),'')<>''
-                                          AND COALESCE(TRIM(model),'')<>''
-                                        ORDER BY id""").fetchall()
-        seen_option_ids=set()
+        map_rows = self.conn.execute("""SELECT TRIM(option_id) AS option_id,MIN(TRIM(model)) AS model FROM products
+            WHERE COALESCE(TRIM(option_id),'')<>'' AND COALESCE(TRIM(model),'')<>''
+            GROUP BY TRIM(option_id) HAVING COUNT(DISTINCT TRIM(model))=1""").fetchall()
         for mr in map_rows:
-            oid=str(mr['option_id'] or '').strip(); model=str(mr['model'] or '').strip()
-            if not oid or not model or oid in seen_option_ids:
-                continue
-            seen_option_ids.add(oid)
-            current=self.conn.execute("SELECT source FROM option_model_map WHERE option_id=?",(oid,)).fetchone()
-            if not current:
-                self.conn.execute("INSERT INTO option_model_map(option_id,model,source,updated_at) VALUES (?,?,'products',CURRENT_TIMESTAMP)",(oid,model))
-            elif str(current['source'] or '')!='manual':
-                self.conn.execute("UPDATE option_model_map SET model=?,source='products',updated_at=CURRENT_TIMESTAMP WHERE option_id=?",(model,oid))
+            self.conn.execute("INSERT OR IGNORE INTO option_model_map(option_id,model,source,updated_at) VALUES (?,?,'products',CURRENT_TIMESTAMP)",(mr['option_id'],mr['model']))
         rows = self.conn.execute("""SELECT id,option_id,seller_product_item_id,registered_product_id,
                                            exposed_product_id,model,option_name,note
                                     FROM products WHERE COALESCE(exposed_product_id,'')<>''""").fetchall()
