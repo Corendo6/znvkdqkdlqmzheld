@@ -34,7 +34,7 @@ import read_models
 import product_search
 
 APP_NAME = "쿠팡 관리 프로그램"
-VERSION = "0.7.4"
+VERSION = "0.8.0"
 
 
 def resource_path(*parts):
@@ -1542,14 +1542,14 @@ class BusinessService:
                 if changed:
                     self.db.conn.execute('''UPDATE products SET category=?,fulfillment_type=?,status=?,sale_status=?,model=?,product_name=?,display_name=?,registered_product_id=?,exposed_product_id=?,option_name=?,option_id=?,gift=?,sale_price=?,coupon_price=?,map_price=?,price_diff=?,link=?,note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?''',(values['category'],values['fulfillment_type'],values['status'],values['sale_status'],values['model'],values['product_name'],values['display_name'],values['registered_product_id'],values['exposed_product_id'],values['option_name'],values['option_id'],values['gift'],values['sale_price'],values['coupon_price'],values['map_price'],values['price_diff'],values['link'],values['note'],existing['id'])); updated+=1
                 else: skipped+=1
-                pricing.mark(self.db,existing['id'],'excel',**({'coupon_source':'excel'} if coupon is not None else {}),**({'map_source':'excel'} if map_price is not None else {}))
+                pricing.mark(self.db,existing['id'],'excel',**({'sale_source':'기존 Excel','sale_checked_at':datetime.now().isoformat(),'observed_sale_price':sale} if sale is not None else {}),**({'coupon_source':'excel'} if coupon is not None else {}),**({'map_source':'excel'} if map_price is not None else {}))
                 if exposed_id and exposed_id!=old.get('exposed_product_id'):
                     self._record_exposure(self.db,values['option_id'],old.get('seller_product_item_id',''),values['registered_product_id'],exposed_id,values['model'],values['option_name'],'excel-import',existing['id'])
                     if str(old.get('exposed_product_id') or '').strip() and str(old.get('exposed_product_id') or '').strip()!=str(exposed_id).strip():
                         self._record_product_event(self.db,'exposure_id',existing,old.get('exposed_product_id'),exposed_id,'excel-import')
             else:
                 cur=self.db.conn.execute('''INSERT INTO products(category,fulfillment_type,status,sale_status,model,product_name,display_name,registered_product_id,exposed_product_id,option_name,option_id,gift,sale_price,coupon_price,map_price,price_diff,link,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',(category,fulfillment,management,explicit_sale or '미확인',model,product_name,display_name,regid,exposed_id,option_name,option_id,gift,sale,coupon,map_price,diff,link,note)); inserted+=1
-                pricing.mark(self.db,cur.lastrowid,'excel',coupon_source='excel' if coupon is not None else '미수집',map_source='excel' if map_price is not None else '확인 필요')
+                pricing.mark(self.db,cur.lastrowid,'excel',sale_source='기존 Excel',sale_checked_at=datetime.now().isoformat(),observed_sale_price=sale,coupon_source='excel' if coupon is not None else '미수집',map_source='excel' if map_price is not None else '확인 필요')
                 if exposed_id: self._record_exposure(self.db,option_id,'',regid,exposed_id,model,option_name,'excel-import',cur.lastrowid)
         return {'inserted':inserted,'updated':updated,'skipped':skipped}
 
@@ -1924,6 +1924,8 @@ class BusinessService:
                         final_status = str(existing['status'] or ('로켓그로스' if fulfillment_type=='로켓그로스' else '판매중'))
                         db.conn.execute('''UPDATE products SET category=?,fulfillment_type=?,status=?,model=?,product_name=?,display_name=?,registered_product_id=?,exposed_product_id=?,option_name=?,option_id=?,seller_product_item_id=?,item_id=?,gift=?,sale_price=COALESCE(?,sale_price),coupon_price=?,map_price=?,price_diff=?,link=?,updated_at=CURRENT_TIMESTAMP WHERE id=?''',
                                         (final_category, fulfillment_type, final_status, final_model, product_name, display_name, seller_id, final_product_id, option_name, str(vendor_item or option_id or ''), str(seller_item or ''), str(item_id or ''), final_gift, sale_price, final_coupon, final_map, final_diff, final_link, existing['id']))
+                        if sale_price is not None:
+                            pricing.mark(db,existing['id'],'api',sale_source='API',sale_checked_at=datetime.now().isoformat(),observed_sale_price=sale_price)
                         if final_product_id and exposure_source:
                             self._record_exposure(db, str(vendor_item or option_id or ''), str(seller_item or ''),
                                                   seller_id, final_product_id, final_model, option_name, exposure_source, existing['id'])
@@ -1955,7 +1957,7 @@ class BusinessService:
                         inserted += 1
                         LOGGER.info("상품 신규 channel=%s sellerProductId=%s option=%s vendorItemId=%s sellerProductItemId=%s productId=%s listProductId=%s finalProductId=%s", channel, seller_id, option_name, vendor_item, seller_item, product_id, list_product_id, final_product_id)
                     if not existing:
-                        pricing.mark(db,cur.lastrowid,'api',map_source=map_source,base_map=base_map,delivery_type=delivery,coupon_source='미수집')
+                        pricing.mark(db,cur.lastrowid,'api',sale_source='API',sale_checked_at=datetime.now().isoformat(),observed_sale_price=sale_price,map_source=map_source,base_map=base_map,delivery_type=delivery,coupon_source='미수집')
                     image_url = rocket_inventory.product_image_url(item)
                     if image_url:
                         db.conn.execute('UPDATE products SET image_url=? WHERE id=?',

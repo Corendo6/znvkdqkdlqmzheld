@@ -6,7 +6,7 @@ export const menu = [
     { id: 'products', label: '상품 관리', Icon: Package, children: [['products.overview', '상품 현황'], ['products.manage', '상품 관리'], ['products.models', '모델 마스터']] },
     { id: 'rocket', label: '로켓그로스', Icon: Warehouse, children: [['rocket.inventory', '현황'], ['rocket.inbound', '입고 관리'], ['rocket.history', '입고 이력']] },
     { id: 'sales', label: '매출 분석', Icon: ChartNoAxesCombined, children: [['sales.daily', '일일 매출'], ['sales.compare', '매출 비교']] },
-    { id: 'margin', label: '마진 관리', Icon: Calculator, children: [['margin.growth', '그로스 마진']] },
+    { id: 'margin', label: '마진 관리', Icon: Calculator, children: [['margin.growth', '마진 관리']] },
     { id: 'settings', label: '데이터 · 설정', Icon: Settings }
 ];
 export const pageNames = Object.fromEntries(menu.flatMap(g => g.children || [[g.id, g.label]]));

@@ -60,6 +60,11 @@ def enrich(db,row):
     row=display(row)
     meta=json.loads(db.setting('price_provenance:'+str(row['id']),'{}') or '{}')
     row.update(meta)
+    if 'manual_sale_price' in meta:
+        row['observed_sale_price']=meta.get('observed_sale_price',row['sale_price'])
+        row['sale_price']=meta['manual_sale_price']
+        row['sale_source']='수동'
+        row=display(row)
     row.setdefault('coupon_source','기존 입력값' if row.get('coupon_price') is not None else '미수집')
     row.setdefault('map_source','기존 입력값 보존' if row.get('map_price') is not None else '확인 필요')
     return row

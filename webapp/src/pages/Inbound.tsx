@@ -13,7 +13,7 @@ const TABLE_MORE = ['option_label', 'arrived_date', 'source_label', 'updated_at'
 export function Inbound({ ui }: { ui: UI }) {
     const { data, error } = useData('inbound/overview', ui.revision);
     const [view, setView] = usePreference<string>('inbound:view', 'table');
-    const [filters, setFilters] = usePreference<Filters>('inbound:filters', emptyFilters);
+    const [filters, setFilters] = useState<Filters>(() => ({ ...emptyFilters }));
     const [month, setMonth] = useState<string>('');
     const [selectedDay, setSelectedDay] = useState<string>('');
     const [selected, setSelected] = useState<Row[]>([]);

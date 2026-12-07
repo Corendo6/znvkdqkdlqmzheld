@@ -21,6 +21,7 @@ import business_core as core
 import daily_comparison
 import dashboard_read
 import gross_margin
+import margin_management
 import inbound_core
 import inventory_core as rocket_inventory
 import rocket_sales
@@ -159,9 +160,13 @@ class Application:
             self.profile_versions(db,[r['gross'] for r in rows])
             return rows
 
-    def margin(self):
+    def margin(self,method='로켓그로스'):
+        if method not in margin_management.METHODS:raise ValueError('판매방식을 확인하세요.')
         with self.connection() as (db,s):
-            rows=s._gross_margin_data();self.profile_versions(db,rows);return rows
+            return [margin_management.snapshot(db,r,fingerprint) for r in s._visible_product_rows() if r['fulfillment_type']==method]
+
+    def margin_edit(self,payload,save=False):
+        return margin_management.edit(self,payload,fingerprint,finite,save)
 
     @staticmethod
     def profile_versions(db,rows):
@@ -242,6 +247,8 @@ class Application:
             if values['exposed_product_id']:
                 s._record_exposure(db,values['option_id'],row['seller_product_item_id'] if row else '',values['registered_product_id'],values['exposed_product_id'],values['model'],values['option_name'],'manual',row_id)
             core.pricing.mark(db,row_id,'manual',**({'coupon_source':'manual'} if 'coupon_price' in payload and (not row or values['coupon_price']!=row['coupon_price']) else {}),**({'map_source':'manual'} if 'map_price' in payload and (not row or values['map_price']!=row['map_price']) else {}))
+            if 'sale_price' in payload and (not row or values['sale_price']!=core.pricing.enrich(db,row)['sale_price']):
+                core.pricing.mark(db,row_id,'manual',manual_sale_price=values['sale_price'],observed_sale_price=margin_management.metadata(db,row_id).get('observed_sale_price',row['sale_price'] if row else None),sale_source='수동',manual_price_at=datetime.now().isoformat())
             if values['option_id'] and (not row or values['model']!=row['model']):
                 db.conn.execute("INSERT OR REPLACE INTO option_model_map(option_id,model,source) VALUES (?,?,'manual')",(values['option_id'],values['model']))
             return {'id':row_id}

@@ -52,7 +52,7 @@ function TableInner({ rows, keys, available = [], tableId = '', query = '', sear
             if (k === 'product_name')
                 return <div className="product-cell"><ProductImage row={row.original}/><span className="product-title">{show(value)}</span></div>;
             if (['state', 'sale_status', 'event_type'].includes(k))
-                return <StatusBadge value={value === 'exposure_id' ? '노출 ID 변경' : value === 'sale_status' ? '판매상태 변경' : value} urgent={row.original.urgent}/>;
+                return <StatusBadge value={value === 'exposure_id' ? '노출 ID 변경' : value === 'sale_status' ? '판매상태 변경' : value === 'sale_price' ? '판매가 변경' : value} urgent={row.original.urgent}/>;
             if (['yesterday', 'last7', 'sales_30'].includes(k) && value == null)
                 return <StatusBadge value={row.original[k + '_status'] || '미수집'}/>;
             if (k === 'inbound_status')

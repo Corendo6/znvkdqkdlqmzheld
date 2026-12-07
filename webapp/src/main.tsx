@@ -44,9 +44,11 @@ function App() {
     }>>('searches', {}); ['products.overview', 'products.manage', 'rocket.inventory', 'products.models', 'margin.growth', 'sales.daily', 'settings'].forEach((id, i) => { if (!saved[id] && saved[String(i)])
         saved[id] = saved[String(i)]; }); if (!saved['sales.compare'] && saved['5'])
         saved['sales.compare'] = saved['5']; return saved; });
-    const query = searches[page]?.query || '', searchField = searches[page]?.field || '';
-    const setQuery = (query: string) => setSearches(s => ({ ...s, [page]: { field: s[page]?.field || '', query } }));
-    const setSearchField = (field: string) => setSearches(s => ({ ...s, [page]: { query: s[page]?.query || '', field } }));
+    const [marginMethod,setMarginMethod]=usePreference('margin:method','로켓그로스');
+    const searchKey=page==='margin.growth'?page+':'+marginMethod:page;
+    const query = searches[searchKey]?.query || '', searchField = searches[searchKey]?.field || '';
+    const setQuery = (query: string) => setSearches(s => ({ ...s, [searchKey]: { field: s[searchKey]?.field || '', query } }));
+    const setSearchField = (field: string) => setSearches(s => ({ ...s, [searchKey]: { query: s[searchKey]?.query || '', field } }));
     useEffect(() => {
         try {
             localStorage.setItem('cm:v062:searches', JSON.stringify(searches));
@@ -82,12 +84,14 @@ function App() {
             setSearches(s => ({ ...s, [id]: { query: '', field: '' } }));
     };
     const openOption = (row: Row) => run(async () => {
-        const candidates: Row[] = await json('product-candidates?' + new URLSearchParams({ option_id: String(row.option_id), method: row.method || '로켓그로스' }));
+        const candidates: Row[] = await json('product-candidates?' + new URLSearchParams({ option_id: String(row.option_id), method: row.fulfillment_type || row.method || '로켓그로스' }));
         if (!candidates.length) {
             setNotice('해당 옵션 ID의 상품관리 자료가 없습니다. API 상품 수집 상태를 확인하세요.');
             return;
         }
         const choose = (r: Row) => navigate('products.manage', 'all', { product: r, row_ids: [r.id], option_id: r.option_id });
+        const exact = page === 'margin.growth' ? candidates.find(r => r.id === row.id) : undefined;
+        if (exact) { choose(exact); return; }
         if (candidates.length === 1) {
             choose(candidates[0]);
             return;
@@ -137,7 +141,7 @@ function App() {
         'products.manage': <Products ui={ui}/>, 'products.models': <Master ui={ui} initialTab={filter}/>,
         'rocket.inventory': <Inventory key="inventory" ui={ui} initialTab="inventory"/>, 'rocket.inbound': <Inbound ui={ui}/>, 'rocket.history': <InboundHistory ui={ui}/>,
         'sales.daily': <Sales ui={ui} initialTab={filter}/>, 'sales.compare': <Comparison ui={ui}/>,
-        'margin.growth': <Margin ui={ui}/>, settings: <SettingsPage ui={ui}/>
+        'margin.growth': <Margin ui={ui} method={marginMethod} onMethod={setMarginMethod}/>, settings: <SettingsPage ui={ui}/>
     };
     useEffect(() => { if (!pageNames[page])
         setPage('dashboard'); document.title = '쿠팡 관리 · ' + (pageNames[page] || '대시보드'); }, [page]);

@@ -8,7 +8,7 @@ function test(name,f){f();count++;console.log('PASS '+name)}
 const day={date:'2026-11-30',complete:true,revenue:0,quantity:0};
 const report={base:day,previous:{...day,date:'2026-11-29'},revenue_delta:0,quantity_delta:0,revenue_percent:0,quantity_percent:0,comparable:true,trend:[day],increases:[],decreases:[]};
 const html=(component,props)=>render(React.createElement(component,{ui,...props}));
-test('all existing workflows reachable in hierarchy',()=>{const s=html(Sidebar,{page:'sales.compare',onNavigate(){}});for(const t of ['대시보드','상품 현황','모델 마스터','입고','일일 매출','매출 비교','그로스 마진','데이터 · 설정'])assert(s.includes(t));assert(s.includes('aria-current="page"'))});
+test('all existing workflows reachable in hierarchy',()=>{const s=html(Sidebar,{page:'sales.compare',onNavigate(){}});for(const t of ['대시보드','상품 현황','모델 마스터','입고','일일 매출','매출 비교','마진 관리','데이터 · 설정'])assert(s.includes(t));assert(s.includes('aria-current="page"'))});
 test('completed zero remains a real numeric KPI',()=>{const s=html(SalesKpis,{data:report});assert(s.includes('>0<'));assert(!s.includes('미수집'))});
 test('missing days suppress deltas and rankings',()=>{const data={...report,base:{...day,complete:false,revenue:null,quantity:null},comparable:false,revenue_delta:null,quantity_delta:null,revenue_percent:null,quantity_percent:null};assert(html(SalesKpis,{data}).includes('미수집'));assert(html(SalesRankings,{data}).includes('두 날짜의 수집이 완료되면'))});
 test('trend exposes verification state and quantity',()=>{const data={...report,trend:[day,{...day,date:'2026-11-29',complete:false,state:'unverified',quantity:null,revenue:null}]};const s=html(SalesTrend,{data});assert(s.includes('검증 필요'));assert(s.includes('판매량 0개'))});
