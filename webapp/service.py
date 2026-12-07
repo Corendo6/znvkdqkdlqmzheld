@@ -301,6 +301,13 @@ class Application:
             inbound_core.delete(db.conn,shipment_id,payload.get('_version'))
         return {'deleted':1}
 
+    def inbound_status(self,payload):
+        targets=payload.get('shipments')
+        if not isinstance(targets,list):raise ValueError('상태를 바꿀 입고 건을 선택하세요.')
+        with self.connection(True) as (db,s):
+            self.backup()
+            return inbound_core.set_status(db.conn,targets,payload.get('status'),payload.get('arrived_date'))
+
     def inbound_events(self,shipment_id):
         with self.connection() as (db,s):return inbound_core.events(db.conn,shipment_id)
 

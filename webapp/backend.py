@@ -65,6 +65,8 @@ def create_app(db_path, token, shutdown=None):
     def inbound_save(body:dict):return svc.inbound_save(body)
     @app.post('/api/inbound/shipments/delete')
     def inbound_delete(body:dict):return svc.inbound_delete(body)
+    @app.post('/api/inbound/shipments/status')
+    def inbound_status(body:dict):return svc.inbound_status(body)
     @app.get('/api/inbound/shipments/{shipment_id}/events')
     def inbound_events(shipment_id:int):return svc.inbound_events(shipment_id)
     @app.post('/api/inbound/rules')

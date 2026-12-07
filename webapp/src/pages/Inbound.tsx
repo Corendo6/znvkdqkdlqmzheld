@@ -39,6 +39,12 @@ export function Inbound({ ui }: { ui: UI }) {
             ui.window(`변경 이력 · ${row.shipment_no || '입고번호 미발급'}`, <table className="change-table"><thead><tr><th>시각</th><th>항목</th><th>이전</th><th>이후</th><th>출처</th></tr></thead><tbody>{events.map(e => <tr key={e.id}><td>{e.changed_at.replace('T', ' ').slice(0, 19)}</td><td>{fieldName(e.field)}</td><td>{e.old_value ?? '—'}</td><td>{e.new_value ?? '—'}</td><td>{e.source === 'file' ? '파일' : e.source === 'manual' ? '수동' : e.source}</td></tr>)}</tbody></table>);
         });
     }
+    function changeStatus(targets: Row[], status: string) {
+        const chosen = targets.map(t => shipments.find(s => s.id === t.id)).filter(Boolean) as Row[];
+        if (!chosen.length) return;
+        let id = '';
+        id = ui.window(`입고 상태 변경 · ${chosen.length}건 → ${status}`, <StatusDialog shipments={chosen} status={status} today={today} onCancel={() => ui.close(id)} onDone={message => { ui.close(id); setSelected([]); ui.run(async () => undefined, message); }}/>);
+    }
     function remove(row: Row) {
         ui.form('입고 건 삭제', [['confirmation', `입고번호 ${row.shipment_no || '미발급'} 삭제 · “삭제” 입력`]], {}, async v => {
             if (v.confirmation !== '삭제') throw new Error('삭제를 입력하세요.');
@@ -80,9 +86,14 @@ export function Inbound({ ui }: { ui: UI }) {
                 {active && <button className="link" onClick={() => setFilters(emptyFilters)}>필터 초기화</button>}
                 <span className="count">{filtered.length.toLocaleString()} / {shipments.length.toLocaleString()}건</span>
             </div>
+            {view === 'table' && selected.length > 0 && <div className="bulk-status" role="region" aria-label="선택한 입고 건 상태 변경">
+                <span>선택 <b>{selected.length}</b>건 상태 변경</span>
+                {STATUSES.map(s => <button key={s} className={'inbound-status ' + statusTone(s)} onClick={() => changeStatus(selected, s)}>{s}</button>)}
+                <button className="link" onClick={() => setSelected([])}>선택 해제</button>
+            </div>}
             {view === 'table'
                 ? (shipments.length ? <DataTable tableId="inbound-shipments" rows={rows} keys={TABLE_KEYS} available={TABLE_MORE} query={ui.query} searchField={ui.searchField} selected={selected} onSelect={setSelected} onOpen={edit} actions={r => <><button onClick={() => edit(r)}>수정</button><button onClick={() => history(r)}>이력</button><button onClick={() => remove(r)}>삭제</button></>}/> : <EmptyState onAdd={() => edit()}/>)
-                : <Calendar month={shownMonth} today={today} shipments={calendarRows} all={shipments} selectedDay={selectedDay} onMonth={m => { setMonth(m); setSelectedDay(''); }} onDay={setSelectedDay} onOpen={edit} onTable={day => apply({ ...f, from: '', to: '', date: day })}/>}
+                : <Calendar month={shownMonth} today={today} shipments={calendarRows} all={shipments} selectedDay={selectedDay} onMonth={m => { setMonth(m); setSelectedDay(''); }} onDay={setSelectedDay} onOpen={edit} onStatus={changeStatus} onTable={day => apply({ ...f, from: '', to: '', date: day })}/>}
         </>}
     </div>;
 }
@@ -98,9 +109,33 @@ function fieldName(field: string) {
     return m ? `품목 #${m[1]} ${item[m[2]] || m[2]}` : names[field] || field;
 }
 
-export function Calendar({ month, today, shipments, all, selectedDay, onMonth, onDay, onOpen, onTable }: {
+function StatusDialog({ shipments, status, today, onCancel, onDone }: { shipments: Row[]; status: string; today: string; onCancel: () => void; onDone: (message: string) => void }) {
+    const [arrived, setArrived] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const completing = status === '입고 완료';
+    const unchanged = shipments.filter(s => s.status === status && !(completing && arrived && !s.arrived_date)).length;
+    async function save() {
+        setBusy(true); setError('');
+        try {
+            const r: Row = await json('inbound/shipments/status', { status, arrived_date: completing ? arrived : '', shipments: shipments.map(s => ({ id: s.id, _version: s._version })) });
+            onDone(`${r.changed.length}건을 ${status}(으)로 변경했습니다.` + (r.unchanged.length ? ` 이미 같은 상태 ${r.unchanged.length}건은 그대로 두었습니다.` : '') + (r.arrived_filled.length ? ` 실제 입고일 ${r.arrived_filled.length}건 입력.` : ''));
+        }
+        catch (e) { setError((e as Error).message); setBusy(false); }
+    }
+    return <div className="status-dialog">
+        <table className="change-table"><thead><tr><th>입고번호</th><th>센터</th><th>도착예정일</th><th>현재 상태</th><th>변경 후</th>{completing && <th>실제 입고일</th>}</tr></thead>
+            <tbody>{shipments.map(s => <tr key={s.id}><td>{s.shipment_no || '미발급'}</td><td>{s.center || '센터 미확인'}</td><td>{s.expected_date || '날짜 미지정'}</td><td><span className={'inbound-status ' + statusTone(s.status)}>{s.status}</span></td><td>{s.status === status ? <span className="muted">변경 없음</span> : <span className={'inbound-status ' + statusTone(status)}>{status}</span>}</td>{completing && <td>{s.arrived_date || (arrived ? <b>{arrived} (입력)</b> : <span className="muted">미입력</span>)}</td>}</tr>)}</tbody></table>
+        {completing && <label className="arrived-input">실제 입고일 (선택 · 비어 있는 건에만 입력, 이미 입력된 날짜는 바꾸지 않음)<span><input type="date" value={arrived} onChange={e => setArrived(e.target.value)}/><Button variant="outline" onClick={() => setArrived(today)}>오늘</Button>{arrived && <Button variant="outline" onClick={() => setArrived('')}>지우기</Button>}</span></label>}
+        <p className="hint">상태만 바꿉니다. 수량·재고는 바뀌지 않으며, 변경 내용은 각 입고 건의 이력에 남습니다.{unchanged ? ` 이미 ${status}인 ${unchanged}건은 그대로 둡니다.` : ''}</p>
+        {error && <p className="error-text" role="alert">{error}</p>}
+        <div className="dialog-actions"><Button disabled={busy || unchanged === shipments.length} onClick={save}>{shipments.length - unchanged}건 변경</Button><Button variant="outline" onClick={onCancel}>취소</Button></div>
+    </div>;
+}
+
+export function Calendar({ month, today, shipments, all, selectedDay, onMonth, onDay, onOpen, onStatus, onTable }: {
     month: string; today: string; shipments: Row[]; all: Row[]; selectedDay: string;
-    onMonth: (m: string) => void; onDay: (d: string) => void; onOpen: (r: Row) => void; onTable: (day: string) => void;
+    onMonth: (m: string) => void; onDay: (d: string) => void; onOpen: (r: Row) => void; onStatus?: (rows: Row[], status: string) => void; onTable: (day: string) => void;
 }) {
     const days = useMemo(() => daySummaries(shipments), [shipments]);
     const stats = useMemo(() => monthSummary(shipments, month, today), [shipments, month, today]);
@@ -146,13 +181,17 @@ export function Calendar({ month, today, shipments, all, selectedDay, onMonth, o
                 <div className="panel-head"><h3>{selectedDay === '__none__' ? '날짜 미지정' : selectedDay}</h3><span>{panel.length}건</span></div>
                 {selectedDay !== '__none__' && <Button variant="outline" onClick={() => onTable(selectedDay)}>표 보기에서 이 날짜 보기</Button>}
                 {selectedDay === '__none__' && <Button variant="outline" onClick={() => onTable('__none__')}>표 보기에서 보기</Button>}
+                {onStatus && panel.length > 1 && <div className="panel-bulk"><span>이 날짜 {panel.length}건 모두</span>{STATUSES.slice(1, 3).map(st => <button key={st} className={'inbound-status ' + statusTone(st)} onClick={() => onStatus(panel, st)}>{st}</button>)}</div>}
                 {!panel.length ? <p className="muted">이 날짜에 도착 예정인 입고 건이 없습니다.</p> : panel.map(s => <article key={s.id} className="panel-card" onDoubleClick={() => onOpen(s)}>
                     <div className="panel-card-head"><b>{s.shipment_no || '입고번호 미발급'}</b><span className={'inbound-status ' + statusTone(s.status)}>{s.status}</span></div>
                     <p>{s.center || '센터 미확인'} · 품목 {s.item_count}개 · 예정 {s.planned_total ?? 0}개{s.planned_complete ? '' : '(일부 미입력)'} · 박스 {s.box_count ?? (s.expected_boxes != null ? `예상 ${s.expected_boxes}` : '미산정')}</p>
                     <ul>{s.items.map((i: Row) => <li key={i.id}><span>{i.model || '모델 미등록'}</span><small>옵션 {i.option_id || '미입력'}</small><b>{i.planned_qty == null ? '수량 미입력' : `${i.planned_qty.toLocaleString()}개`}</b></li>)}</ul>
                     {s.checks.length > 0 && <p className="checks"><AlertTriangle size={13}/>{s.checks.join(', ')}</p>}
                     {s.memo && <p className="memo">비고: {s.memo}</p>}
-                    <Button variant="outline" onClick={() => onOpen(s)}>상세 · 수정</Button>
+                    <div className="panel-card-actions">
+                        {onStatus && STATUSES.filter(st => st !== s.status && st !== '입고 취소').map(st => <button key={st} className={'inbound-status ' + statusTone(st)} title={`${st}(으)로 변경`} onClick={() => onStatus([s], st)}>→ {st}</button>)}
+                        <Button variant="outline" onClick={() => onOpen(s)}>상세 · 수정</Button>
+                    </div>
                 </article>)}
             </>}
             {all.length !== shipments.length && <p className="muted small">필터로 {all.length - shipments.length}건이 숨겨져 있습니다.</p>}

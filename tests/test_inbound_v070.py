@@ -328,6 +328,48 @@ class InboundTests(unittest.TestCase):
         self.assertEqual(self.overview()['shipments'], [])
         self.assertTrue(list((self.path.parent / 'backups').glob('web-*.db')))
 
+    # bulk status (v0.7.4) --------------------------------------------------------
+    def status(self, rows, status, arrived='', code=200):
+        r = self.c.post('/api/inbound/shipments/status', json={'status': status, 'arrived_date': arrived,
+                                                               'shipments': [{'id': s['id'], '_version': s['_version']} for s in rows]})
+        self.assertEqual(r.status_code, code, r.text)
+        return r.json()
+
+    def test_bulk_status_changes_only_status_logs_events_and_keeps_stock(self):
+        a = self.save(self.base())['id']
+        b = self.save(self.base(shipment_no='77', arrived_date='2026-12-08'))['id']
+        c = self.save(self.base(shipment_no='78', status='입고 완료'))['id']
+        stock_before = [(r['option_id'], r['stock'], r['pending']) for r in self.c.get('/api/inventory').json()]
+        before = {s['id']: s for s in self.overview()['shipments']}
+        result = self.status([before[a], before[b], before[c]], '입고 완료', arrived='2026-12-09')
+        self.assertEqual((sorted(result['changed']), result['unchanged']), (sorted([a, b, c]), []))
+        self.assertEqual(sorted(result['arrived_filled']), sorted([a, c]))  # b already had a date
+        after = {s['id']: s for s in self.overview()['shipments']}
+        self.assertEqual({after[i]['status'] for i in (a, b, c)}, {'입고 완료'})
+        self.assertEqual((after[a]['arrived_date'], after[b]['arrived_date']), ('2026-12-09', '2026-12-08'))
+        for key in ('center', 'expected_date', 'planned_total', 'items'):
+            self.assertEqual([after[a][key]], [before[a][key]])
+        self.assertEqual([(r['option_id'], r['stock'], r['pending']) for r in self.c.get('/api/inventory').json()], stock_before)
+        events = self.c.get(f'/api/inbound/shipments/{a}/events').json()
+        self.assertEqual({(e['field'], e['old_value'], e['new_value']) for e in events if e['field'] in ('status', 'arrived_date')},
+                         {('status', '입고 예정', '입고 완료'), ('arrived_date', None, '2026-12-09')})
+        self.assertTrue(list((self.path.parent / 'backups').glob('web-*.db')))
+        again = self.status([after[a]], '입고 완료')
+        self.assertEqual((again['changed'], again['unchanged']), ([], [a]))
+
+    def test_bulk_status_is_all_or_nothing_and_validates(self):
+        a = self.save(self.base())['id']
+        b = self.save(self.base(shipment_no='77'))['id']
+        rows = {s['id']: s for s in self.overview()['shipments']}
+        stale = dict(rows[b], _version='old')
+        self.assertIn('새로고침', self.status([rows[a], stale], '입고 진행', code=400)['detail'])
+        self.assertEqual({s['status'] for s in self.overview()['shipments']}, {'입고 예정'})
+        self.status([rows[a]], '입고 진행', arrived='2026-12-09', code=400)  # date only with 완료
+        self.status([rows[a]], '없는 상태', code=400)
+        self.status([], '입고 진행', code=400)
+        self.status([rows[a], rows[a]], '입고 진행', code=400)
+        self.assertEqual(self.status([rows[a]], '입고진행')['changed'], [a])
+
     def test_options_list_is_exact_and_rocket_first(self):
         options = self.c.get('/api/inbound/options').json()
         self.assertEqual([o['option_id'] for o in options][:2], ['111', '222'])

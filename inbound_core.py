@@ -490,6 +490,43 @@ def update(conn, shipment_id, payload, version, source='manual'):
     return {'id': shipment_id, 'changed': sorted(changed)}
 
 
+def set_status(conn, targets, status, arrived_date=None, source='manual'):
+    """Bulk status change chosen by the user. All-or-nothing: any stale or missing row aborts the whole call.
+    arrived_date only fills a blank 실제 입고일 when marking 입고 완료; an entered date is never overwritten."""
+    status = status_value(status)
+    arrived = iso_date(arrived_date, '실제 입고일') if text(arrived_date) else None
+    if arrived and status != '입고 완료':
+        raise ValueError('실제 입고일은 입고 완료로 바꿀 때만 입력할 수 있습니다.')
+    if not targets:
+        raise ValueError('상태를 바꿀 입고 건을 선택하세요.')
+    ids = []
+    for target in targets:
+        shipment_id = int(target.get('id') or 0)
+        if shipment_id in ids:
+            raise ValueError('같은 입고 건이 두 번 선택됐습니다. 새로고침하세요.')
+        if shipment_version(conn, shipment_id) != target.get('_version'):
+            raise ValueError('선택한 입고 건 중 다른 창에서 변경됐거나 삭제된 건이 있습니다. 새로고침 후 다시 선택하세요.')
+        ids.append(shipment_id)
+    when, changed, unchanged, dated = stamp(), [], [], []
+    for shipment_id in ids:
+        old = _rows(conn, 'SELECT status, arrived_date FROM inbound_shipments WHERE id=?', (shipment_id,))[0]
+        updates = {}
+        if old['status'] != status:
+            updates['status'] = status
+        if arrived and not old['arrived_date']:
+            updates['arrived_date'] = arrived
+            dated.append(shipment_id)
+        if not updates:
+            unchanged.append(shipment_id)
+            continue
+        for field, value in updates.items():
+            _event(conn, shipment_id, field, old[field], value, source, when)
+        conn.execute('UPDATE inbound_shipments SET ' + ','.join(k + '=?' for k in updates) + ',updated_at=? WHERE id=?',
+                     (*updates.values(), when, shipment_id))
+        changed.append(shipment_id)
+    return {'status': status, 'changed': changed, 'unchanged': unchanged, 'arrived_filled': dated}
+
+
 def delete(conn, shipment_id, version):
     if shipment_version(conn, shipment_id) != version:
         raise ValueError('입고 건이 변경됐거나 없습니다. 새로고침하세요.')

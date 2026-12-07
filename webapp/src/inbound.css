@@ -93,7 +93,7 @@
 .muted{color:#8593a8}.small{font-size:12px}
 
 /* Editor */
-.float-window:has(.inbound-editor),.float-window:has(.import-preview),.float-window:has(.import-result){width:min(1280px,calc(100vw - 270px))}
+.float-window:has(.inbound-editor),.float-window:has(.import-preview),.float-window:has(.import-result),.float-window:has(.status-dialog){width:min(1280px,calc(100vw - 270px))}
 .inbound-editor{display:flex;flex-direction:column;gap:14px;font-size:13px}
 .inbound-editor fieldset{border:1px solid #e3e9f2;border-radius:10px;padding:12px 14px}
 .inbound-editor legend{font-weight:700;padding:0 6px;color:#22324a}
@@ -133,3 +133,21 @@
 
 @media(max-width:1500px){.calendar-layout{grid-template-columns:minmax(0,1fr) 320px}.day{min-height:104px}}
 @media(max-width:1200px){.calendar-layout{grid-template-columns:1fr}.day-panel{position:static;max-height:none}.inbound-cards,.month-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.inbound-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.inbound-form-grid .wide{grid-column:span 2}}
+
+/* v0.7.4 bulk status change */
+button.inbound-status{border:1px solid transparent;cursor:pointer;font:inherit;font-size:12px;font-weight:600}
+button.inbound-status:hover{border-color:currentColor}
+button.inbound-status.cancelled{text-decoration:none}
+.bulk-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px;padding:10px 14px;border:1px solid #c7d7fe;border-radius:10px;background:#f5f8ff}
+.bulk-status>span{margin-right:4px;font-size:13px}
+.bulk-status .link,.panel-bulk .link{margin-left:auto}
+.panel-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:12px;color:#4b5563}
+.panel-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.panel-card-actions>button:last-child{margin-left:auto}
+.status-dialog{display:flex;flex-direction:column;gap:12px}
+.status-dialog .change-table{width:100%}
+.arrived-input{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#374151}
+.arrived-input span{display:flex;gap:8px;align-items:center}
+.arrived-input input{height:34px;padding:0 10px;border:1px solid #d1d5db;border-radius:8px}
+.status-dialog .error-text{margin:0;padding:8px 12px;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:13px}
+.status-dialog .dialog-actions{display:flex;gap:8px}
