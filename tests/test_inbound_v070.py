@@ -257,7 +257,7 @@ class InboundTests(unittest.TestCase):
         items = [{**i} for i in s['items']]
         items[0]['planned_qty'] = 260
         self.save({**s, 'id': s['id'], 'center': '', 'items': items})
-        changed = self.csv_bytes([['입고번호', '입고센터', '옵션 ID', '입고 수량', '박스 수'],
+        changed = self.csv_bytes([['입고번호', '입고센터', '옵션 ID', '입고 수량', 'box_count'],
                                   [LONG_NO, 'B센터', '111', '250', '9'], [LONG_NO, 'B센터', '333', '7', '9']])
         decisions = json.dumps({LONG_NO: 'update'})
         result = self.c.post('/api/inbound/import/commit?filename=b.csv&decisions=' + decisions, content=changed).json()
@@ -289,7 +289,7 @@ class InboundTests(unittest.TestCase):
     def test_import_wing_export_status_and_columns(self):
         content = self.csv_bytes([['입고번호', '입고센터', '도착예정일', '입고 상태', '옵션 ID', '모델명', '상품명', '입고 수량', '박스 수', '비고'],
                                   ['1131834318490976256', '인천30', '2026-12-07', '입고생성완료', '111', 'HGB-32', '상품 A', '14', '1', ''],
-                                  ['1131834318490976256', '인천30', '2026-12-07', '입고생성완료', '222', 'HMP22L', '상품 B', '30', '1', '벨크로'],
+                                  ['1131834318490976256', '인천30', '2026-12-07', '입고생성완료', '222', 'HMP22L', '상품 B', '30', '2', '벨크로'],
                                   ['1131834566365958144', '대구2', '2026-12-07', '입고 예정', '333', 'HMP32L', '상품 C', '150', '5', ''],
                                   ['1131834566365958145', '대구2', '2026-12-07', '알수없음', '333', 'HMP32L', '상품 C', '1', '1', '']])
         preview = self.c.post('/api/inbound/import/preview?filename=w.csv', content=content).json()
@@ -298,7 +298,9 @@ class InboundTests(unittest.TestCase):
         self.assertIn('알수없음', preview['errors'][0]['error'])
         self.assertTrue(next(g for g in preview['groups'] if g['shipment_no'] == '1131834566365958145')['invalid'])
         first = next(g for g in preview['groups'] if g['shipment_no'] == '1131834318490976256')
-        self.assertEqual((first['status'], first['center'], first['box_count'], first['planned_total']), ('입고 예정', '인천30', 1, 44))
+        self.assertEqual((first['status'], first['center'], first['box_count'], first['planned_total']), ('입고 예정', '인천30', None, 44))
+        # '박스 수' is per item (row), so differing values in one shipment are not a conflict.
+        self.assertEqual([i['actual_boxes'] for i in first['items']], [1, 2])
         self.c.post('/api/inbound/import/commit?filename=w.csv', content=content)
         stored = {s['shipment_no']: s for s in self.overview()['shipments']}
         self.assertEqual(stored['1131834318490976256']['status'], '입고 예정')

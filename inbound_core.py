@@ -579,8 +579,9 @@ IMPORT_COLUMNS = {
     'model': ('모델명', 'model'),
     'planned_qty': ('입고 수량', '입고수량', '입고 예정 수량', '입고예정수량', '예정 수량', '예정수량', '수량', 'planned_qty'),
     'confirmed_qty': ('실제 확인 수량', '확인 수량', 'confirmed_qty'),
-    'box_count': ('박스 수', '박스수', 'box_count'),
-    'actual_boxes': ('품목 박스 수', '품목박스수', 'actual_boxes'),
+    # WING/양식의 '박스 수'는 품목(행)별 박스 수입니다(사용자 확인 2026-12-07). 입고 건 전체 값은 영문 box_count 열만 받습니다.
+    'box_count': ('box_count',),
+    'actual_boxes': ('박스 수', '박스수', '품목 박스 수', '품목박스수', 'actual_boxes'),
     'memo': ('비고', '메모', 'memo'),
 }
 
@@ -701,7 +702,7 @@ def merge_existing(conn, shipment_id, group, source_ref):
             _event(conn, shipment_id, 'item_added', None, item['option_id'] or item['model'] or item['product_name'], 'file', when)
             filled.append('item')
             continue
-        for key in ('product_name', 'model', 'planned_qty', 'confirmed_qty'):
+        for key in ('product_name', 'model', 'planned_qty', 'confirmed_qty', 'actual_boxes'):
             new = item.get(key)
             if new in (None, ''):
                 continue

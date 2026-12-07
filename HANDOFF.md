@@ -13,7 +13,7 @@
 ---
 # 개발 인수인계
 
-최종 업데이트: 2026-12-03 / Claude Code (v0.7.0 로켓그로스 입고 관리 + 가져오기 CSV 양식)
+최종 업데이트: 2026-12-07 / Claude Code (v0.7.2 입고 CSV 박스 수 품목별 처리)
 
 ## 0. 최근 작업: 입고 가져오기 CSV 양식 (2026-12-03 / Claude Code)
 
@@ -191,3 +191,21 @@ v0.7.0 이전에 작성한 리뷰입니다. 당시 앱 코드는 바꾸지 않�
 - 양식·예시 파일과 버튼 머리글(`Inbound.tsx` `IMPORT_TEMPLATE_HEADERS`)을 갱신했고, `webapp/static`을 다시 빌드했습니다.
 - 검증: 예시 파일과 사용자 파일 사본(`로켓입고_20261203_새양식.csv`)을 `parse_table`로 읽어 오류 0건, 품목별 박스 수 반영을 확인했습니다.
 - 사용자 요청으로 실행하지 않은 것: unittest, tsc, Node 테스트, Chrome 확인.
+
+## v0.7.2 입고 CSV '박스 수' 품목별 처리 (2026-12-07 / Claude Code)
+
+- **증상:** `로켓입고_1205.csv`를 가져오면 오류 4건이 났습니다. 같은 입고번호 안에서 품목별 `박스 수`가 서로 달라 "박스 수 값이 다른 행과 다릅니다"로 처리됐습니다.
+- **사용자 확인:** `박스 수`는 품목(행)별 박스 수입니다. 양식은 원래 형태(`박스 수`)가 맞고, 읽는 방식이 문제였습니다.
+- **수정 (`inbound_core.py`):**
+  - `IMPORT_COLUMNS['actual_boxes']`가 '박스 수', '박스수', '품목 박스 수'를 받습니다.
+  - `box_count`(입고 건 전체 박스 수)는 영문 `box_count` 열로만 받습니다. 파일에서 가져온 건의 `box_count`는 비어 있습니다.
+  - `merge_existing`도 품목의 `actual_boxes` 빈 값을 채웁니다.
+- **양식:** 양식·예시와 버튼 머리글(`Inbound.tsx` `IMPORT_TEMPLATE_HEADERS`)을 '박스 수'로 되돌렸습니다. 6bc5a62의 '품목 박스 수' 머리글은 되돌렸지만, 그 이름도 계속 인식합니다.
+- **테스트 수정 (`tests/test_inbound_v070.py`):**
+  - `test_import_preview_commit_skip_and_fill_blanks_only`는 입고 건 박스 수를 `box_count` 열로 넣도록 바꿨습니다.
+  - `test_import_wing_export_status_and_columns`는 품목별로 다른 박스 수가 충돌이 아님을 확인하도록 바꿨습니다.
+- **버전:** 0.7.2. `business_core.py`, `webapp/package.json`, `README.txt`, `VERSION_HISTORY.txt`를 맞췄고, `webapp/static`을 다시 빌드했습니다.
+- **직접 확인:** `parse_table`로 `로켓입고_1205.csv`(3건·10품목)와 예시 파일을 읽었습니다. 둘 다 오류 0건이었고, 품목별 박스 수가 반영됐습니다. `vite build`는 성공했습니다.
+- **미실행:**
+  - unittest 전체: `.venv-web`에 httpx2가 없어 수정한 테스트도 돌리지 않았습니다.
+  - tsc, Node 테스트, Chrome 확인.
