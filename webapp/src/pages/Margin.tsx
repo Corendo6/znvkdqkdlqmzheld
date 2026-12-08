@@ -16,10 +16,12 @@ function MarginTable({ui,method}:{ui:UI;method:string}) {
     const rows=data.filter((r:Row)=>filter==='전체'||filter==='마진율 낮은 순'||(filter==='마진 적자'?r.margin!=null&&r.margin<0:r.missing.includes(filter)));
     if(filter==='마진율 낮은 순') rows.sort((a:Row,b:Row)=>(a.margin_rate??Infinity)-(b.margin_rate??Infinity));
     const edit=(row:Row)=>{let id='';id=ui.window('판매가 · 마진 수정',<MarginEditor row={row} windowId={()=>id} onSaved={()=>{markDirty(id,false);ui.close(id);ui.run(async()=>{},'저장했습니다.');}}/>);};
-    const keys=['product_name','option_name','model','option_id','sale_price','coupon_price','sale','sale_source','cost',...(method==='판매자배송'?['shipping','received_shipping','order_quantity','packaging']:['size']),'commission','logistics','settlement','margin','margin_rate','missing'];
+    // 기본 순서: 판단에 쓰는 값(적용가·원가·마진·마진율·미입력)을 앞에, 계산 근거는 뒤에, 참고용 값은 열 설정에서 켜도록 숨김.
+    const keys=['product_name','option_name','model','sale','cost','margin','margin_rate','missing','settlement','logistics',...(method==='판매자배송'?['shipping','received_shipping','order_quantity','packaging','commission']:['size']),'coupon_price','sale_price'];
+    const hiddenByDefault=['option_id','sale_source',...(method==='판매자배송'?[]:['commission']),'price_checked_at','observed_sale_price','shipping','inout','commission_fee'].filter(k=>!keys.includes(k));
     return <><div className="actionbar"><Button onClick={()=>ui.window('마진 계산기',<CalculatorForm/>)}>마진 계산기</Button><label>미입력·손익 <select value={filter} onChange={e=>setFilter(e.target.value)}>{['전체','원가','판매가',...(method==='로켓그로스'?['사이즈','요금']:['배송비','수취 배송비','포장비','주문당 수량','수수료']),'마진 적자','마진율 낮은 순'].map(v=><option key={v}>{v}</option>)}</select></label></div>
     <p className="hint">프로그램 내부 관리 가격입니다. 쿠팡 WING 판매가는 변경하지 않습니다. 유효한 쿠폰가 우선 · 미입력은 — · 더블클릭/Enter로 수정</p>
-    <DataTable tableId={'margin:'+method} rows={rows} allRows={data} keys={keys} available={['price_checked_at','observed_sale_price','shipping','inout','commission_fee']} query={ui.query} searchField={ui.searchField} onOpen={edit} actions={r=><><button onClick={()=>edit(r)}>수정</button><button onClick={()=>ui.openOption(r)}>상품 관리</button><button onClick={()=>ui.window('계산 근거',<Details value={r}/>)}>산출 근거</button></>}/></>;
+    <DataTable tableId={'margin:v081:'+method} rows={rows} allRows={data} keys={keys} available={hiddenByDefault} query={ui.query} searchField={ui.searchField} onOpen={edit} actions={r=><><button onClick={()=>edit(r)}>수정</button><button onClick={()=>ui.openOption(r)}>상품 관리</button><button onClick={()=>ui.window('계산 근거',<Details value={r}/>)}>산출 근거</button></>}/></>;
 }
 export function MarginEditor({row,windowId,onSaved}:{row:Row;windowId:()=>string;onSaved:()=>void}) {
     const [changes,setChanges]=useState<Row>({}),[preview,setPreview]=useState<Row|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false);
