@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { Plus, Upload, CalendarDays, Table2, Boxes, ChevronLeft, ChevronRight, AlertTriangle, Truck, PackageCheck, CalendarClock, X, Download } from 'lucide-react';
 import { Button } from '../button';
 import { api, json, DataTable, type Row } from '../shared';
@@ -12,6 +12,8 @@ const TABLE_MORE = ['option_label', 'arrived_date', 'source_label', 'updated_at'
 
 export function Inbound({ ui }: { ui: UI }) {
     const { data, error } = useData('inbound/overview', ui.revision);
+    const [dragging, setDragging] = useState(false);
+    const dragDepth = useRef(0);
     const [view, setView] = usePreference<string>('inbound:view', 'table');
     const [filters, setFilters] = useState<Filters>(() => ({ ...emptyFilters }));
     const [month, setMonth] = useState<string>('');
@@ -53,7 +55,8 @@ export function Inbound({ ui }: { ui: UI }) {
         });
     }
 
-    return <div className="inbound-page">
+    return <div className="inbound-page" onDragEnter={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); dragDepth.current++; setDragging(true); } }} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDragLeave={() => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); }} onDrop={e => { e.preventDefault(); dragDepth.current = 0; setDragging(false); const files = Array.from(e.dataTransfer.files); if (!files.length) return; if (files.length !== 1) { ui.run(async () => { throw new Error('파일은 한 번에 하나씩 가져오세요.'); }); return; } importFile(ui, files[0]); }}>
+        <div role="status" style={{padding:'14px 18px', marginBottom:16, border:'2px dashed ' + (dragging ? '#2563eb' : '#cbd5e1'), borderRadius:12, background:dragging ? '#eff6ff' : '#f8fafc', color:'#475569', pointerEvents:'none'}}> {dragging ? '여기에 놓으면 가져오기 미리보기가 열립니다' : 'CSV · Excel 파일을 이 화면에 끌어다 놓으세요 · 미리보기 확인 후 저장됩니다'} </div>
         <div className="inbound-toolbar">
             <div className="segmented" role="tablist" aria-label="보기 방식">
                 <button role="tab" aria-selected={view === 'table'} className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}><Table2 size={15}/>표 보기</button>
@@ -219,18 +222,21 @@ function downloadTemplate() {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-function importFile(ui: UI) {
+function importFile(ui: UI, droppedFile?: File) {
+    const preview = (file: File) => ui.run(async () => {
+        if (!/\.(csv|xlsx|xlsm)$/i.test(file.name)) throw new Error('CSV 또는 Excel(.xlsx, .xlsm) 파일을 선택하세요.');
+        const data = await (await api(`inbound/import/preview?filename=${encodeURIComponent(file.name)}`, undefined, file)).json();
+        let id = '';
+        id = ui.window('입고 파일 가져오기 · 미리보기', <ImportPreview ui={ui} file={file} data={data} onDone={() => { ui.close(id); ui.refresh(); }} onCancel={() => ui.close(id)}/>);
+    });
+    if (droppedFile) { preview(droppedFile); return; }
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.csv,.xlsx,.xlsm';
     input.onchange = () => {
         const file = input.files?.[0];
         if (!file) return;
-        ui.run(async () => {
-            const data = await (await api(`inbound/import/preview?filename=${encodeURIComponent(file.name)}`, undefined, file)).json();
-            let id = '';
-            id = ui.window('입고 파일 가져오기 · 미리보기', <ImportPreview ui={ui} file={file} data={data} onDone={() => { ui.close(id); ui.refresh(); }} onCancel={() => ui.close(id)}/>);
-        });
+        preview(file);
     };
     input.click();
 }
