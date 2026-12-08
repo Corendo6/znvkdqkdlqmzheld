@@ -68,4 +68,4 @@ export function FloatWindow({ title, children, onClose, index }: {
 }
 export function Details({ value }: {
     value: Row;
-}) { return <dl className="details">{Object.entries(value).filter(([k]) => !k.startsWith('_') && k !== 'search_product' && k !== 'gross').map(([k, v]) => <React.Fragment key={k}><dt>{labels[k] || k}</dt><dd>{show(v)}</dd></React.Fragment>)}</dl>; }
+}) { return <dl className="details">{Object.entries(value).filter(([k]) => !k.startsWith('_') && k !== 'search_product' && k !== 'gross').map(([k, v]) => <React.Fragment key={k}><dt>{labels[k] || k}</dt><dd className={["margin", "margin_rate"].includes(k) && typeof v === "number" && v < 0 ? "margin-loss" : undefined}>{show(v)}</dd></React.Fragment>)}</dl>; }

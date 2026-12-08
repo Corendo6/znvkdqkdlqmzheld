@@ -5,3 +5,5 @@ input,select,textarea{font:inherit;color:inherit;background:#fff;border:1px soli
 
 .product-cell{display:flex;align-items:center;gap:12px}.product-photo{width:42px;height:42px;object-fit:contain;border-radius:7px;background:white;flex-shrink:0}.dense .product-photo{width:30px;height:30px}.inventory-name .product-photo{width:60px;height:60px}td:focus{outline:2px solid #93b4ee;outline-offset:-2px}
 .row-actions{background:#fff;box-shadow:-4px 0 7px #172b4d08}tr.urgent .row-actions{background:#fff5f4}tr.chosen .row-actions{background:#edf4ff}
+
+.margin-loss{color:#bd5555;background:#fff1f2;border-radius:5px;padding:2px 6px;font-weight:600}

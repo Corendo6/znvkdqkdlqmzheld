@@ -59,6 +59,8 @@ function TableInner({ rows, keys, available = [], tableId = '', query = '', sear
                 return <span className={'inbound-status ' + statusTone(String(value))}>{show(value)}</span>;
             if (k === 'checks_label' && value !== '정상')
                 return <span className="check-text" title={String(value)}>{show(value)}</span>;
+            if (['margin', 'margin_rate'].includes(k) && typeof value === 'number' && value < 0)
+                return <span className="margin-loss">{show(value)}</span>;
             if (k === 'price_diff' && value != null && Number(value) < 0)
                 return <span className="negative">▼ {show(value)}</span>;
             return k.endsWith('_id') && value != null && value !== '' ? String(value) : show(value);
