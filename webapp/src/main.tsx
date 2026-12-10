@@ -18,6 +18,7 @@ import { Inbound } from './pages/Inbound';
 import { InboundHistory } from './pages/InboundHistory';
 import { isDirty, markDirty } from './dirtyWindows';
 import './inbound.css';
+import './workspace.css';
 import { Master } from './pages/MasterData';
 import { Margin } from './pages/Margin';
 import { Sales, Comparison } from './pages/Sales';

@@ -1,3 +1,14 @@
+# 최신 인계 — v0.8.2 UI·UX 가시성 개선 (2026-12-10 / Codex)
+
+1. 버전/목표: v0.8.2. v0.8.0 업무 기능 및 Claude v0.8.1 main `54575753d80837a8e7b79704c3f4e7d5b1519642` 보존, 전체 UI 가독성과 업무 동선 개선.
+2. 완료: 14px 표/라벨, 공통 색·간격, 주요 지표 강조, 표 기본 너비, 1040px 중앙 수정창/화면 경계 보정, 마진 비교 구역/하단 저장·취소, 입고 확인 사유 및 마진 미입력 사유에서 수정창 연결. 기존 v081 표 설정 키, 다중 비모달 창, 미저장/충돌 검사를 유지.
+3. 진행 중: 코드 구현 없음. 정확한 위치는 workspace.css, shared.FloatWindow, DataTable.TableInner, Margin.MarginEditor, Inventory, OperationsDashboard. 변경 파일 전체와 검증 범위는 UI_UX_V082.md.
+4. 남은 작업: P1 대량 실제 업무 자료로 밀도/열 너비 확인, 파일 드롭·CSV 내려받기 및 미저장 팝업 실제 Chrome 재검증. P2 전체 색 대비/키보드 접근성 점검. 기존 Retry-After/잠금/포트 충돌 검증 보류 유지. 입고 확인 필요 판정 변경은 사용자 보류 유지.
+5. Git: 시작 시 main clean 및 pull --ff-only 최신 확인. v082-before.zip에 Git 코드 백업. 커밋 제목 `feat: improve workspace readability and editing flows for v0.8.2`로 main 반영. 이 문서는 같은 변경 커밋에 포함되며 최종 SHA/원격 여부는 git log/status로 확인. 운영 DB/키/임시 서버/테스트 파일은 커밋하지 않음.
+6. 이번 직접 검증: Python 웹108+기존235=343 OK, Node 4개 파일 내부 검사36 OK, TypeScript/Vite OK. Chrome 합성 DB에서 1366×768/1600×900/1920×1080 각 10화면 DOM 가로 넘침 확인, 수정창 배치/두 창 동시 사용/사유 클릭/취소/입고 전체 필터·달력 확인. 최종 오류 로그 없음. 비교 화면 docs/v082. 모든 업무 동작 전수 브라우저 테스트/운영 API/대량 운영 데이터 대조는 미실행.
+7. 주의: 계산·DB 스키마·API 변경 없음, business_core는 VERSION만 변경. 운영 DB/키 미변경. 기존 사용자 열 설정은 자동 초기화하지 않음(권장값 적용은 사용자가 열 설정 복원). 운영 서버 재시작은 하지 않았으므로 사용자 재실행 필요. v082-work는 임시 검증 사본이며 serve_test.py/run_tests.py/ui-test.db/userdata/node_modules는 배포 금지. 운영 .venv-web 패키지 미변경.
+
+---
 # 최신 인계 — v0.8.1 마진 표 기본 열 순서 (2026-12-08 / Claude Code)
 1. 버전/목표: v0.8.1. 사용자 요청 "중요한 정보가 뒤에 있고 필요 없는 정보가 한눈에 보임"에 따라 마진 관리 표 기본 열 구성 변경.
 2. 완료: `webapp/src/pages/Margin.tsx`의 `MarginTable`에서 `keys` 순서를 상품명·옵션명·모델 → 계산 적용가·원가·마진·마진율·미입력 → 정산가·물류비·사이즈형(판매자배송: 배송비·수취액·주문 수량·포장비·수수료) → 쿠폰 적용가·판매가로 변경. 옵션 ID·판매가 출처·로켓그로스 수수료를 `hiddenByDefault`(열 설정에서 켜기)로 이동. DataTable `tableId`를 `margin:v081:<방식>`으로 바꿔 기존 저장 열 설정 대신 새 기본값이 적용되게 함(사용자 열 순서·너비·정렬 한 번 초기화).

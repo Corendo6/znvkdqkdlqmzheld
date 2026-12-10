@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { ArrowDownUp, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Button } from './button';
 import { labels, show, type Row, type Field } from './tableTypes';
@@ -53,18 +53,22 @@ export function FloatWindow({ title, children, onClose, index }: {
     onClose: () => void;
     index: number;
 }) {
-    const [pos, setPos] = useState({ x: Math.min(280 + index * 24, window.innerWidth - 620), y: 90 + index % 6 * 25 });
+    const editing = /수정|추가|입력|변경|가져오기/.test(title);
+    const width = Math.min(editing ? 1040 : 880, window.innerWidth - 32);
+    const ref = useRef<HTMLElement>(null);
+    const [pos, setPos] = useState(() => ({ x: Math.max(16, (window.innerWidth-width)/2 + index%4*16), y: Math.max(16, Math.min(80, window.innerHeight*.08) + index%4*16) }));
+    useEffect(() => { const fit = () => { const box=ref.current?.getBoundingClientRect(); setPos(p => ({x:Math.max(8,Math.min(p.x,window.innerWidth-(box?.width||width)-8)),y:Math.max(8,Math.min(p.y,window.innerHeight-180))})); }; window.addEventListener('resize',fit); return () => window.removeEventListener('resize',fit); }, []);
     const [front, setFront] = useState(() => ++topWindow);
-    return <section className="float-window" role="dialog" aria-label={title} style={{ left: Math.max(8, pos.x), top: pos.y, maxHeight: `calc(100vh - ${pos.y + 12}px)`, zIndex: front }} onPointerDown={() => setFront(++topWindow)}><div className="window-title" onPointerDown={e => {
+    return <section ref={ref} className={"float-window " + (editing ? "editing-window" : "reading-window")} role="dialog" aria-label={title} style={{ width, maxWidth:"calc(100vw - 32px)", left: Math.max(8, pos.x), top: pos.y, maxHeight: `calc(100vh - ${pos.y + 12}px)`, zIndex: front }} onPointerDown={() => setFront(++topWindow)}><div className="window-title" onPointerDown={e => {
             if ((e.target as HTMLElement).closest('button'))
                 return;
             const start = { x: e.clientX, y: e.clientY };
             const base = pos;
             const target = e.currentTarget;
             target.setPointerCapture(e.pointerId);
-            target.onpointermove = ev => setPos({ x: Math.max(0, Math.min(window.innerWidth - 80, base.x + ev.clientX - start.x)), y: Math.max(0, Math.min(window.innerHeight - 60, base.y + ev.clientY - start.y)) });
+            target.onpointermove = ev => setPos({ x: Math.max(0, Math.min(window.innerWidth - (ref.current?.getBoundingClientRect().width || width) - 8, base.x + ev.clientX - start.x)), y: Math.max(0, Math.min(window.innerHeight - 180, base.y + ev.clientY - start.y)) });
             target.onpointerup = () => { target.onpointermove = null; };
-        }}><h2>{title}</h2><button aria-label="창 닫기" onClick={onClose}><X size={18}/></button></div><div className="window-body">{children}</div></section>;
+        }}><h2>{title}<small className="window-kind">{editing ? "수정 작업" : "조회 · 도구"}</small></h2><button aria-label="창 닫기" onClick={onClose}><X size={18}/></button></div><div className="window-body">{children}</div></section>;
 }
 export function Details({ value }: {
     value: Row;
