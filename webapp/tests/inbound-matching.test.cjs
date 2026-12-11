@@ -1,0 +1,23 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),ts=require('typescript');
+require.extensions['.ts']=(m,file)=>m._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);
+const {findInboundOptions:find,applyInboundOption:apply,completeInboundItem:complete,unresolvedInboundRows:unresolved}=require('../src/inboundMatching.ts');
+const a={option_id:'90071992547409931',product_name:'현대 멀티탭',option_name:'화이트 1.5m',model:'HM16-825'},b={...a,option_id:'90071992547409932',option_name:'화이트 5m',model:'HM16-85'};
+const options=[a,b], rules={'HM16-825':30,'HM16-85':20};
+const item={_key:'a',product_name:'',model:'',option_id:'',units_per_box:'',planned_qty:5,confirmed_qty:0,actual_boxes:0,memo:'보존'};
+let count=0;function test(name,fn){fn();count++;console.log('PASS '+name)}
+test('exact long option ID stays a string and resolves the right option',()=>assert.equal(find(options,a.option_id).automatic,a));
+test('unique normalized model resolves without dropping punctuation',()=>{assert.equal(find(options,' hm16-825 ').automatic,a);assert.equal(find(options,'HM16825').automatic,null)});
+test('partial model never auto-links even if only one candidate',()=>assert.equal(find(options,'HM16-82').automatic,null));
+test('shared product name requires choosing an option',()=>assert.equal(find(options,'현대 멀티탭').automatic,null));
+test('full product plus option name resolves exactly',()=>assert.equal(find(options,'현대 멀티탭 화이트 5m').automatic,b));
+test('duplicate model stays ambiguous across more than 30 candidates',()=>{const many=Array.from({length:35},(_,i)=>({...a,option_id:String(i)}));assert.equal(find(many,a.model).automatic,null);assert.equal(find(many,a.model).candidates.length,35)});
+test('model ambiguity never provides an automatic model link',()=>assert.equal(find([{...a,model_ambiguous:true}],a.model).automatic,null));
+test('selection fills identity and registered box rule; leaves operational values intact',()=>{const n=apply(item,a,rules);assert.equal(n.option_id,a.option_id);assert.equal(n.product_name,'현대 멀티탭 화이트 1.5m');assert.equal(n.units_per_box,30);for(const k of ['planned_qty','confirmed_qty','actual_boxes','memo'])assert.equal(n[k],item[k]);assert.equal(item.option_id,'')});
+test('manual box count is preserved but previous automatic rule follows a changed model',()=>{assert.equal(apply({...item,units_per_box:12},b,rules,30).units_per_box,12);assert.equal(apply({...item,units_per_box:30},b,rules,30).units_per_box,20);assert.equal(apply({...item,units_per_box:30},b,{},30).units_per_box,'')});
+test('missing rule is not invented and ambiguous model is not copied',()=>{const n=apply(item,{...a,model_ambiguous:true},rules);assert.equal(n.model,'');assert.equal(n.units_per_box,'')});
+test('existing model-only row fills identity; conflicting option/model never replaced',()=>{assert.equal(complete({...item,model:a.model},options,rules).option_id,a.option_id);const conflict={...item,option_id:b.option_id,model:a.model};assert.equal(complete(conflict,options,rules),conflict)});
+test('opening a fully identified historical row does not rewrite it',()=>{const old={...item,option_id:a.option_id,product_name:'과거 이름',model:a.model};assert.equal(complete(old,options,rules),old)});
+test('new unmatched or inconsistent identities cannot save; untouched historical rows stay usable',()=>{assert.deepEqual(unresolved([item],[],options),[1]);assert.deepEqual(unresolved([item],[item],options),[1]);const n=apply(item,a,rules);assert.deepEqual(unresolved([n],[],options),[]);assert.deepEqual(unresolved([{...n,option_id:b.option_id}],[],options),[1]);const historical={...item,id:9};assert.deepEqual(unresolved([historical],[historical],options),[])});
+test('manual model remains possible for a catalog option with ambiguous models',()=>{const o={...a,model_ambiguous:true};assert.deepEqual(unresolved([{...apply(item,o,rules),model:'수동모델'}],[],[o]),[])});
+test('reconfirming the same option preserves its manually entered ambiguous model',()=>{const o={...a,model_ambiguous:true};assert.equal(apply({...item,option_id:a.option_id,model:'수동모델'},o,rules).model,'수동모델');assert.equal(apply({...item,option_id:b.option_id,model:'다른모델'},o,rules).model,'')});
+console.log(count+' inbound matching contracts passed');

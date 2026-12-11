@@ -1,3 +1,13 @@
+# 최신 인계 — v0.8.4 입고 상품 자동 검색 (2026-12-11 / Codex)
+1. 버전/목표: v0.8.4. Claude v0.8.3 `6e0966c`의 탭 단위 검색어 저장 유지. 입고 편집에서 돋보기 없이 상품 연결.
+2. 완료: 상품명/모델/옵션 ID 입력 시 행 아래 즉시 후보 표시, 350ms 후 정확히 일치하는 단일 옵션만 자동 연결. 상품명·옵션 ID·모델 및 등록된 박스당 수량을 채움. 부분 입력/여러 옵션은 직접 선택. 기존 모델/옵션 ID로 확인 가능한 누락 정보도 편집창에서 보완. 수량·메모·수동 포장값 보존, 자동 포장값은 옵션 변경 시 갱신. 돋보기 유지.
+3. 위치: components/InboundEditor.tsx의 lookup/choose/identityInput/submit, inboundMatching.ts의 검색·적용·기존행 보완·저장검사. inbound.css 행 내부 후보 스타일. 구현 중 없음.
+4. 남은 작업: 실제 대량 상품에서 후보 탐색 속도/키보드 동선 확인. 기존 v0.8.2/0.8.3 보류 항목 유지. 운영 DB에서 저장은 이번 검증에서 하지 않음.
+5. Git: main clean 및 pull --ff-only 최신 확인. Git 코드 v084-before.zip 백업 후 검증 사본에서 작업. 커밋 제목 `fix(inbound): match products while typing and complete item fields (v0.8.4)`. 이 인계는 같은 커밋에 포함하며 최종 SHA/원격 반영은 git log/status 확인. 변경: 위 소스 3개, 신규 tests/inbound-matching.test.cjs, 버전 2개, README/VERSION_HISTORY/HANDOFF, 빌드 자산. 테스트 DB/임시 스크립트/운영 키 제외.
+6. 이번 검증: TypeScript/Vite OK, Node 5파일 내부51개(기존36+신규15) OK, Python 웹108 OK. 제한 환경 DPAPI 테스트2개 실패 후 임시 APPDATA를 유지해 허용 환경에서 재실행 성공. Chrome 합성DB에서 모델 자동 연결/옵션 ID 변경/여러 후보 선택/미연결 저장 차단/수량·메모 보존/실제 저장 후 DB값 확인, 최종 빌드 자동 연결 및 콘솔 오류 없음. 기존 Python235 전체는 이번 작업에서 재실행하지 않음. 임시 서버 준비 시 잘못된 Python 경로와 save_rule 인자 수정 후 실행 성공(제품 코드 오류 아님).
+7. 주의: 기존 inbound/options 읽기 전용 목록 사용, 쿠팡 API 추가 호출 없음. DB 스키마/업무 계산/운영 DB/키 변경 없음. 새 품목 또는 식별정보를 바꾼 품목은 목록의 옵션과 연결해야 저장 가능. 과거 미연결 행이 그대로인 경우 기존 편집을 막지 않음. 같은 모델에 여러 옵션이면 임의 선택 금지. 확인 수량/실제 박스/미등록 포장 기준은 추측하지 않음. 후보는 최대30개 표시하되 유일성 판단은 전체 목록으로 수행. 모델이 복수/미등록인 옵션의 수동 모델 입력 유지. 사용자 운영 화면/서버 재시작하지 않았으므로 편집 중인 내용을 저장한 뒤 새로고침 필요.
+
+---
 # 최신 인계 — v0.8.3 검색어 새로 열 때 비우기 (2026-12-11 / Claude Code)
 1. 버전/목표: v0.8.3. 사용자 요청 "PC를 껐다 켜도 검색어가 남아 있음 → 새로 열 때 비우기". Codex v0.8.2(`e6fcc1f`) 위에서 작업.
 2. 완료: `webapp/src/main.tsx` `App`의 `searches` 상태를 localStorage(`cm:v062:searches`) 대신 sessionStorage(`cm:searches`)에 저장. 런처가 여는 새 탭/새 Chrome 창은 검색어 없이 시작하고, 같은 탭 새로고침에서는 유지. 첫 실행 때 기존 영구 키 `cm:v062:searches` 삭제. 옛 숫자 인덱스 검색어 이전 코드와 미사용 `readPreference` import 제거. 열 설정·정렬·날짜·탭 선택(usePreference)은 변경 없음.

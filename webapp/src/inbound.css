@@ -151,3 +151,9 @@ button.inbound-status.cancelled{text-decoration:none}
 .arrived-input input{height:34px;padding:0 10px;border:1px solid #d1d5db;border-radius:8px}
 .status-dialog .error-text{margin:0;padding:8px 12px;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:13px}
 .status-dialog .dialog-actions{display:flex;gap:8px}
+
+/* Inline search stays within its item row, including in nonmodal work windows. */
+.inline-options{background:#f4f8ff;border:1px solid #bfd0ea;border-radius:8px;padding:10px;white-space:normal;max-width:850px}
+.inline-options .picker-head{justify-content:space-between;font-size:14px}.inline-options ul{max-height:210px;overflow:auto;list-style:none;margin:8px 0 0;padding:0}
+.inline-options li button{width:100%;text-align:left;padding:9px 12px;border-radius:6px;font-size:14px}.inline-options li button:hover,.inline-options li button:focus-visible{background:#e0ecff}
+.inline-options small{display:block;color:#526176;font-size:13px}.inline-options p{font-size:13px;color:#526176}.match-notice td{color:#166344!important;font-size:13px!important;padding:3px 8px 8px!important}
