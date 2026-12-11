@@ -370,10 +370,17 @@ class InboundTests(unittest.TestCase):
         self.status([rows[a], rows[a]], '입고 진행', code=400)
         self.assertEqual(self.status([rows[a]], '입고진행')['changed'], [a])
 
-    def test_options_list_is_exact_and_rocket_first(self):
+    def test_options_list_contains_only_rocket_growth_without_modifying_data(self):
         options = self.c.get('/api/inbound/options').json()
-        self.assertEqual([o['option_id'] for o in options][:2], ['111', '222'])
-        self.assertEqual(options[-1]['fulfillment_type'], '판매자배송')
+        self.assertEqual([o['option_id'] for o in options], ['111', '222'])
+        self.assertTrue(all(o['fulfillment_type'] == '로켓그로스' for o in options))
+        with closing(sqlite3.connect(self.path)) as c, c:
+            c.execute("INSERT INTO products(id,model,product_name,option_name,option_id,fulfillment_type) VALUES (4,'HMP3L','미확인 상품','','888',NULL)")
+        before = table_dump(self.path, 'products')
+        options = self.c.get('/api/inbound/options').json()
+        self.assertEqual([o['option_id'] for o in options], ['111', '222'])
+        self.assertEqual(table_dump(self.path, 'products'), before)
+        self.assertEqual(next(o for o in options if o['model'] == 'HMP3L')['option_id'], '111')
 
 
 if __name__ == '__main__':

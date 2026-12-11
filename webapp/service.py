@@ -333,10 +333,10 @@ class Application:
             return rows
 
     def catalog_options(self):
-        """Exact option list for picking inbound items. Read-only."""
+        """Rocket Growth options for all inbound pickers and auto-match. Read-only."""
         with self.connection() as (db,s):
             known=inbound_core.catalog(db.conn)
-            rows=db.query("SELECT option_id,product_name,option_name,model,fulfillment_type FROM products WHERE COALESCE(TRIM(option_id),'')<>'' ORDER BY fulfillment_type<>'로켓그로스',product_name,option_name")
+            rows=db.query("SELECT option_id,product_name,option_name,model,fulfillment_type FROM products WHERE COALESCE(TRIM(option_id),'')<>'' AND TRIM(COALESCE(fulfillment_type,''))='로켓그로스' ORDER BY product_name,option_name")
             seen=set();result=[]
             for r in rows:
                 oid=str(r['option_id']).strip()

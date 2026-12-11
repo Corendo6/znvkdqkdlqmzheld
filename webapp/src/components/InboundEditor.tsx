@@ -149,7 +149,7 @@ export function InboundEditor({ initial, rules, centers, windowId, onSaved, onCa
             <label className="check"><input type="checkbox" checked={header.needs_review} onChange={e => setHeader({ ...header, needs_review: e.target.checked })}/>확인 필요로 표시</label>
             <label className="wide">비고<input value={header.memo} onChange={e => setHeader({ ...header, memo: e.target.value })}/></label>
         </div></fieldset>
-        <fieldset><legend>입고 상품 <small>{items.length}개 품목 · 상품명 · 모델명 · 옵션 ID 입력 시 자동 검색 · 여러 후보는 직접 선택</small></legend>
+        <fieldset><legend>입고 상품 <small>{items.length}개 품목 · 로켓그로스 상품명 · 모델명 · 옵션 ID 입력 시 자동 검색 · 여러 후보는 직접 선택</small></legend>
             <div className="item-table-wrap"><table className="item-table"><thead><tr><th>상품명</th><th>모델명</th><th>옵션 ID</th><th>예정 수량</th><th>확인 수량</th><th>박스당 수량</th><th>예상 박스</th><th>실제 박스</th><th>메모</th><th/></tr></thead><tbody>{items.map(i => {
                 const per = Number(i.units_per_box) || ruleMap[i.model] || null;
                 const boxes = expectedBoxes(i.planned_qty === '' ? null : Number(i.planned_qty), per);
@@ -166,7 +166,7 @@ export function InboundEditor({ initial, rules, centers, windowId, onSaved, onCa
                     <td><button type="button" aria-label="품목 삭제" title="품목 삭제" onClick={() => {setLookup(null);setItems(list => list.filter(x => x._key !== i._key));}}><Trash2 size={15}/></button></td>
                 </tr>
                 {lookup?.key===i._key && lookup?.query.trim() && <tr className="inline-options-row"><td colSpan={10}><div className="inline-options" role="region" aria-label="자동 상품 검색 결과">
-                    <div className="picker-head"><strong>{!options ? '상품 목록을 불러오는 중…' : result.automatic ? '정확한 옵션 확인 · 자동 연결 중…' : result.candidates.length ? `후보 ${result.candidates.length}개 · 옵션을 선택하세요` : '일치하는 상품이 없습니다. 입력 내용을 확인하세요.'}</strong><button type="button" onClick={()=>setLookup(null)}>검색 닫기</button></div>
+                    <div className="picker-head"><strong>{!options ? '상품 목록을 불러오는 중…' : result.automatic ? '정확한 옵션 확인 · 자동 연결 중…' : result.candidates.length ? `후보 ${result.candidates.length}개 · 옵션을 선택하세요` : '일치하는 로켓그로스 상품이 없습니다. 입력 내용을 확인하세요.'}</strong><button type="button" onClick={()=>setLookup(null)}>검색 닫기</button></div>
                     <ul>{result.candidates.slice(0,30).map(o=><li key={o.option_id}><button type="button" onClick={()=>choose(i._key,o)}><b>{o.product_name}</b> {o.option_name}<small>옵션 {o.option_id} · {o.model_ambiguous?'모델 여러 개':o.model||'모델 미등록'} · {o.fulfillment_type}</small></button></li>)}</ul>
                     {result.candidates.length>30 && <p>앞의 30개만 표시합니다. 모델명이나 옵션 ID를 더 입력하세요.</p>}
                 </div></td></tr>}
@@ -176,7 +176,7 @@ export function InboundEditor({ initial, rules, centers, windowId, onSaved, onCa
             <Button type="button" variant="outline" onClick={() => setItems(list => [...list, blankItem()])}><Plus size={14}/>품목 추가</Button>
             <p className="hint">예상 박스 = 올림(예정 수량 ÷ 박스당 수량). 혼합 박스는 품목별 합계와 실제 박스 수가 다를 수 있으므로 실제 박스 수를 따로 입력하세요. 입력한 실제 박스 수는 계산값으로 바뀌지 않습니다.</p>
         </fieldset>
-        {picker && <div className="option-picker" role="dialog" aria-label="상품 선택"><div className="picker-head"><input autoFocus placeholder="옵션 ID · 상품명 · 모델명 검색" value={term} onChange={e => setTerm(e.target.value)}/><button type="button" onClick={() => setPicker(null)}>닫기</button></div>{!options ? <p className="muted">상품 목록을 불러오는 중…</p> : !found.length ? <p className="muted">일치하는 상품이 없습니다.</p> : <ul>{found.map(o => <li key={o.option_id}><button type="button" onClick={() => { choose(picker,o); }}><b>{o.product_name}</b> {o.option_name}<small>옵션 {o.option_id} · {o.model_ambiguous ? '모델 여러 개(직접 입력)' : o.model || '모델 미등록'} · {o.fulfillment_type}</small></button></li>)}</ul>}</div>}
+        {picker && <div className="option-picker" role="dialog" aria-label="상품 선택"><div className="picker-head"><input autoFocus placeholder="옵션 ID · 상품명 · 모델명 검색" value={term} onChange={e => setTerm(e.target.value)}/><button type="button" onClick={() => setPicker(null)}>닫기</button></div>{!options ? <p className="muted">상품 목록을 불러오는 중…</p> : !found.length ? <p className="muted">일치하는 로켓그로스 상품이 없습니다.</p> : <ul>{found.map(o => <li key={o.option_id}><button type="button" onClick={() => { choose(picker,o); }}><b>{o.product_name}</b> {o.option_name}<small>옵션 {o.option_id} · {o.model_ambiguous ? '모델 여러 개(직접 입력)' : o.model || '모델 미등록'} · {o.fulfillment_type}</small></button></li>)}</ul>}</div>}
         {lookupError && <div role="alert" className="error">상품 목록 조회 실패: {lookupError} <button type="button" onClick={loadOptions}>다시 불러오기</button></div>}
         {error && <div role="alert" className="error">{error}</div>}
         <div className="actionbar sticky-actions"><Button type="submit" disabled={busy}>{busy ? '저장 중…' : initial ? '변경 내용 확인' : '입고 건 저장'}</Button><Button type="button" variant="outline" onClick={() => { if (!dirty || confirm('저장하지 않은 변경 내용이 있습니다. 닫을까요?')) { markDirty(windowId(), false); onCancel(); } }}>취소</Button>{dirty && <span className="unsaved">저장하지 않은 변경 있음</span>}</div>
