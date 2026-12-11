@@ -27,7 +27,6 @@ import { TableScope } from './shared';
 import { SearchDialog } from './components/SearchDialog';
 import { ProductEditor } from './components/ProductEditor';
 import { ProductDetails } from './components/ProductDetails';
-import { readPreference } from './preferences';
 function App() {
     const [page, setPage] = usePreference<string>('navigation:page', 'dashboard');
     const [target, setTarget] = useState<Row | null>(null);
@@ -39,12 +38,12 @@ function App() {
     const [searches, setSearches] = useState<Record<string, {
         query: string;
         field: string;
-    }>>(() => { const saved = readPreference<Record<string, {
-        query: string;
-        field: string;
-    }>>('searches', {}); ['products.overview', 'products.manage', 'rocket.inventory', 'products.models', 'margin.growth', 'sales.daily', 'settings'].forEach((id, i) => { if (!saved[id] && saved[String(i)])
-        saved[id] = saved[String(i)]; }); if (!saved['sales.compare'] && saved['5'])
-        saved['sales.compare'] = saved['5']; return saved; });
+    }>>(() => {
+        // 검색어는 브라우저 탭 단위(sessionStorage)로만 보관합니다. 새로고침에는 남고, 앱을 새로 열면 비어 있습니다.
+        // v0.8.2까지 localStorage에 영구 저장하던 검색어는 한 번 지웁니다.
+        try { localStorage.removeItem('cm:v062:searches'); } catch { }
+        try { return JSON.parse(sessionStorage.getItem('cm:searches') || '{}') || {}; } catch { return {}; }
+    });
     const [marginMethod,setMarginMethod]=usePreference('margin:method','로켓그로스');
     const searchKey=page==='margin.growth'?page+':'+marginMethod:page;
     const query = searches[searchKey]?.query || '', searchField = searches[searchKey]?.field || '';
@@ -52,7 +51,7 @@ function App() {
     const setSearchField = (field: string) => setSearches(s => ({ ...s, [searchKey]: { query: s[searchKey]?.query || '', field } }));
     useEffect(() => {
         try {
-            localStorage.setItem('cm:v062:searches', JSON.stringify(searches));
+            sessionStorage.setItem('cm:searches', JSON.stringify(searches));
         }
         catch { }
     }, [searches]);

@@ -1,3 +1,13 @@
+# 최신 인계 — v0.8.3 검색어 새로 열 때 비우기 (2026-12-11 / Claude Code)
+1. 버전/목표: v0.8.3. 사용자 요청 "PC를 껐다 켜도 검색어가 남아 있음 → 새로 열 때 비우기". Codex v0.8.2(`e6fcc1f`) 위에서 작업.
+2. 완료: `webapp/src/main.tsx` `App`의 `searches` 상태를 localStorage(`cm:v062:searches`) 대신 sessionStorage(`cm:searches`)에 저장. 런처가 여는 새 탭/새 Chrome 창은 검색어 없이 시작하고, 같은 탭 새로고침에서는 유지. 첫 실행 때 기존 영구 키 `cm:v062:searches` 삭제. 옛 숫자 인덱스 검색어 이전 코드와 미사용 `readPreference` import 제거. 열 설정·정렬·날짜·탭 선택(usePreference)은 변경 없음.
+3. 진행 중: 없음.
+4. 남은 작업: Codex v0.8.2 인계의 남은 작업 유지. 대시보드·매출 개선안(2026-12-08 Claude 제안)은 Codex v0.8.2가 일부 반영했으므로 필요 시 사용자와 다시 확인. 입고 확인 필요 판정 변경은 사용자 보류.
+5. 수정 파일: main.tsx, webapp/static(빌드), business_core.py VERSION, webapp/package.json, VERSION_HISTORY.txt, README.txt, HANDOFF.md. 커밋 제목 `fix(ui): clear saved searches when the app is reopened (v0.8.3)`, main 직접 push.
+6. 테스트(이번 작업 직접 실행): TypeScript·Vite 빌드 통과, webapp/tests 4개 node 테스트 통과, Python unittest(임시 APPDATA) 343개 OK. Chrome(운영 DB 읽기 전용 복사본, 포트 18800): 마진 관리 판매자배송에서 'HGN' 검색 → 새로고침 후 유지 → 새 탭에서 검색어 없음 → 옛 localStorage 키를 넣고 새로고침 시 삭제·미적용 확인.
+7. 주의: Chrome의 "이전 세션 계속" 기능으로 복원된 탭은 sessionStorage도 복원되어 검색어가 남을 수 있음(런처가 새로 여는 탭은 비어 있음). 계산·API·DB 변경 없음. 운영 DB·API 키 미변경. 운영 서버 재시작 안 함(화면 파일만 변경 → 새로고침/재실행 시 적용).
+
+---
 # 최신 인계 — v0.8.2 UI·UX 가시성 개선 (2026-12-10 / Codex)
 
 1. 버전/목표: v0.8.2. v0.8.0 업무 기능 및 Claude v0.8.1 main `54575753d80837a8e7b79704c3f4e7d5b1519642` 보존, 전체 UI 가독성과 업무 동선 개선.
