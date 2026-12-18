@@ -1,0 +1,62 @@
+[
+  {
+    "width": 1366,
+    "height": 768,
+    "headers": [
+      "상품 · 옵션",
+      "판매가능 재고",
+      "7일 판매량",
+      "권장입고량",
+      "소진 예상(일)",
+      "입고중",
+      "입고 예정(관리)",
+      "재고 상태"
+    ],
+    "tableWidth": 1104,
+    "available": 1104,
+    "scrollWidth": 1104,
+    "viewport": 1366,
+    "pageOverflow": false,
+    "errors": []
+  },
+  {
+    "width": 1600,
+    "height": 900,
+    "headers": [
+      "상품 · 옵션",
+      "판매가능 재고",
+      "7일 판매량",
+      "권장입고량",
+      "소진 예상(일)",
+      "입고중",
+      "입고 예정(관리)",
+      "재고 상태"
+    ],
+    "tableWidth": 1330,
+    "available": 1330,
+    "scrollWidth": 1330,
+    "viewport": 1600,
+    "pageOverflow": false,
+    "errors": []
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "headers": [
+      "상품 · 옵션",
+      "판매가능 재고",
+      "7일 판매량",
+      "권장입고량",
+      "소진 예상(일)",
+      "입고중",
+      "입고 예정(관리)",
+      "재고 상태"
+    ],
+    "tableWidth": 1650,
+    "available": 1650,
+    "scrollWidth": 1650,
+    "viewport": 1920,
+    "pageOverflow": false,
+    "errors": []
+  }
+]

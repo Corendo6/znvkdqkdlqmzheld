@@ -1,3 +1,13 @@
+# 최신 인계 — v0.8.6 로켓그로스 현황 엑셀형 배치 (2026-12-18 / Codex)
+1. 버전/목표: v0.8.6. main `60a7f133cdfda3772687f64dddd2c9e9b5aa582f` 기준, 재고 판단에 필요한 기본 정보만 표시.
+2. 완료: 상품·옵션 두 줄 고정 열, 재고/7일판매/권장입고 우선 8열, 보조 열 숨김, 대표 작업+더보기, 위험 수치만 붉게 강조, 미수집/0 구분. 이전 열 설정 별도 보존 및 이전/권장 전환.
+3. 위치: Inventory.Inventory/inventoryCell, inventoryLayout, inventorySheet.css, InventoryRowActions, DataTable.TableInner의 선택적 표시 props. 진행 중 구현 없음. 자세한 파일/화면/검증은 INVENTORY_LAYOUT_V086.md.
+4. 남은 작업: P1 Python 웹108은 현재 .venv-web에 httpx2가 없어 미실행. 테스트 전용 환경 구성 후 재실행 필요(운영 패키지 변경 안 함). 실제 사용자 자료/확대 배율 검증과 과거 보류 항목 유지.
+5. Git: main clean/pull --ff-only 최신 확인. 작업 폴더 v086-before.zip 코드 백업, 사본 검증 후 변경 파일만 반영. 커밋 제목 `style(inventory): simplify Rocket Growth stock sheet (v0.8.6)`. 최종 SHA/원격 반영은 git log/status 확인. 변경 파일은 보고서 참조.
+6. 직접 검증: TypeScript/Vite OK, Node56 OK, Python 비웹235 OK. 전체 Python 실행은 웹 모듈7개 import 실패(httpx2 미설치)로 실패했으며 이후 비웹235만 분리해 OK. 실제 Chrome headless 합성 자료에서 3해상도 전후 화면/가로 넘침 없음, 이전 설정 보존/복원/너비/고정/정렬/선택/검색/CSV/작업창/입고관리 이동 확인. 운영 DB 대조 및 저장은 미실행.
+7. 주의: 계산/API/DB/키 미변경. 새 표 ID inventory:compact:v086, 이전 inventory 설정 보존. 복원은 현재 배치의 정렬·페이지·선택도 초기화(기존 공통 기능). 편집 저장 후 Ctrl+R 새로고침 필요, 서버 자동 재시작 안 함. 테스트 사본 userdata/임시 스크립트는 배포 금지. docs/v086 이미지는 합성 자료만 포함.
+
+---
 # 최신 인계 — v0.8.5 입고 검색 로켓그로스 한정 (2026-12-11 / Codex)
 1. 버전/목표: v0.8.5. v0.8.4 b21a1d8 위에서 로켓그로스 입고 후보의 판매자배송 제외.
 2. 완료: inbound/options가 배송방식 로켓그로스로 확인된 옵션만 반환. 자동 연결·행 내 후보·돋보기 검색에 동일 적용. 배송방식 미확인도 후보 제외. 기존 상품/입고 기록은 삭제·변경하지 않음.

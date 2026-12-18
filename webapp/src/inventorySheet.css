@@ -1,0 +1,28 @@
+.inventory-layout-note{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0;color:#526176;font-size:13px}
+.inventory-layout-note button{color:#245bc0;text-decoration:underline;text-underline-offset:3px}
+.inventory-sheet .data-grid .sort-button{white-space:normal;line-height:1.25;gap:3px;padding-right:0}
+.inventory-sheet .data-grid th{padding:6px;height:52px}
+.inventory-sheet .data-grid td{padding:10px 6px}
+.inventory-sheet .data-grid .row-actions{position:static;min-width:0;box-shadow:none}
+.inventory-identity{min-width:0;display:flex;flex-direction:column;gap:4px}
+.inventory-identity strong{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#26364b}
+.inventory-identity span{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#526176}
+.inventory-sheet .data-grid tr.urgent td{background:#fff;color:#26364b}
+.inventory-sheet .data-grid tr.urgent:nth-child(even) td{background:#fafbfd}
+.inventory-sheet .data-grid tr:hover td{background:#edf4ff}
+.inventory-sheet .data-grid tr.chosen td{background:#e3eeff}
+.inventory-sheet .stock-risk{color:#a12f2f;font-weight:700;background:#fff0ed;border-radius:4px;padding:2px 4px}
+.inventory-sheet .stock-number{font-weight:650;font-variant-numeric:tabular-nums}
+.inventory-sheet .stock-unknown{font-size:13px;color:#85540d}
+.inventory-sheet .badge{white-space:normal;justify-content:center;line-height:1.4}
+.inventory-sheet .inventory-row-actions{display:flex;align-items:center;justify-content:space-between;gap:2px}
+.inventory-sheet .inventory-row-actions button{margin:0;font-size:13px;min-height:32px;white-space:nowrap}
+.inventory-actions-menu{position:fixed;z-index:10000;width:160px;padding:6px;border:1px solid #d8e0eb;background:#fff;box-shadow:0 6px 20px #19345726;border-radius:8px;display:flex;flex-direction:column}
+.inventory-actions-menu button{text-align:left;padding:8px 12px;min-height:36px;font-size:14px;color:#245bc0;border-radius:4px}
+.inventory-actions-menu button:hover,.inventory-actions-menu button:focus-visible{background:#edf4ff}
+
+.inventory-help{font-size:13px;color:#526176;margin:8px 0}.inventory-help summary{cursor:pointer}.inventory-help p{margin-top:8px}
+
+.inventory-sheet .data-grid .sort-button{display:block;word-break:keep-all;text-align:inherit;width:100%}
+.inventory-sheet .data-grid .sort-button svg{position:absolute;right:7px;top:3px;width:10px;height:10px}
+.inventory-sheet .data-grid .badge{word-break:keep-all}
