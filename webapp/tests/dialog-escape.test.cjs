@@ -1,0 +1,17 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),ts=require('typescript');
+require.extensions['.ts']=(m,file)=>m._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,file);
+const {closeFrontDialog}=require('../src/dialogEscape.ts');
+let calls=[];
+const node=(id,z,visible=true,modal=false)=>({style:{zIndex:String(z)},getClientRects:()=>visible?[{}]:[],getAttribute:()=>modal?'true':null,querySelector:()=>({click:()=>calls.push(id)})});
+const root=(...nodes)=>({querySelectorAll:()=>nodes});
+assert.equal(closeFrontDialog(root()),false);
+assert.equal(closeFrontDialog(root(node('hidden',999,false))),false);
+assert.equal(closeFrontDialog(root(node('old-front',400),node('new-back',200))),true);
+assert.deepEqual(calls,['old-front']);
+calls=[];
+assert.equal(closeFrontDialog(root(node('back',400),node('modal',0,true,true))),true);
+assert.deepEqual(calls,[]);
+const cancelled=node('dirty',500);cancelled.querySelector=()=>({click:()=>calls.push('dirty-check-cancel')});
+assert.equal(closeFrontDialog(root(node('back',400),cancelled)),true);
+assert.deepEqual(calls,['dirty-check-cancel']);
+console.log('PASS Escape: no window, hidden window, visual front order, modal isolation, existing dirty-close path');

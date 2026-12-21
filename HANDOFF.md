@@ -1,3 +1,13 @@
+# 최신 인계 — v0.8.7 ESC 창 우선 처리 (2026-12-21 / Codex)
+1. 목표: 열린 창에서 ESC가 뒤 화면 검색을 지우는 오류 수정.
+2. 완료: 검색창이 열렸으면 검색창만 닫기, 그 외 보이는 최상단 작업창의 기존 닫기 버튼 실행. 창이 없을 때만 검색 해제. 반복 keydown 차단.
+3. 위치: main.tsx ESC effect, dialogEscape.closeFrontDialog. 미저장 확인 취소 시 배경 동작 없음. 진행 중 없음.
+4. 남은 검증: 실제 Chrome 다중 창/미저장 대화상자 재검증 미실행. 이전 보류 항목 유지.
+5. Git: main clean/pull 최신, before-esc.zip 백업. 커밋 fix(ui): handle Escape in the front dialog before background search. 수정 main/helper/test/문서/빌드. 최종 SHA는 git log 확인.
+6. 테스트: TypeScript/Vite 통과, Node 테스트7파일 통과(기존56검사 및 신규 ESC5상황). Python 미실행(UI만 변경).
+7. 주의: 운영 DB/API/계산 미변경. 편집 저장 후 Ctrl+R 적용. 검색창 ESC는 창만 닫으며 검색어 유지; 창 없이 다시 ESC하면 검색 해제.
+
+---
 # 최신 인계 — v0.8.7 재고 API 음수 판매량 처리 (2026-12-21 / Codex)
 1. 버전/목표: v0.8.7. main 0ecdae9 기준. API 전체/재고 조회 중 '수량은 0 이상의 정수여야 합니다'로 중단되는 오류 해결.
 2. 원인/완료: 실제 API가 30일 판매량 -1을 반환하는 것을 읽기 전용 조회로 확인. API 30일 판매량에 한해 음수 정수 원값 보존, 전체 페이지 계속 조회. 미수집/0/음수 구분. 양수 수요가 아니면 권장입고 미산정, 상세 상태 '쿠팡 제공 · 음수 확인'. 재고·수동 입고 수량은 기존 비음수 검증 유지.

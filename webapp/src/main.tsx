@@ -1,3 +1,4 @@
+import { closeFrontDialog } from './dialogEscape';
 import pkg from '../package.json';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -106,14 +107,18 @@ function App() {
                 e.preventDefault();
                 setSearch(true);
             }
-            if (e.key === 'Escape') {
-                setSearch(false);
+            if (e.key === 'Escape' && !e.defaultPrevented) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.repeat) return;
+                if (search) { setSearch(false); return; }
+                if (closeFrontDialog()) return;
                 setQuery('');
             }
         };
         window.addEventListener('keydown', key);
         return () => window.removeEventListener('keydown', key);
-    }, [page]);
+    }, [page, search]);
     useEffect(() => {
         let active = true, wasBusy = false;
         async function poll() {
