@@ -57,20 +57,21 @@ def ensure_schema(conn):
         conn.execute('ALTER TABLE products ADD COLUMN image_url TEXT')
 
 
-def whole_number(value, name='수량', nullable=True):
+def whole_number(value, name='수량', nullable=True, allow_negative=False):
+    message = name + ('은 정수여야 합니다.' if allow_negative else '은 0 이상의 정수여야 합니다.')
     if value is None or value == '':
         if nullable:
             return None
         raise ValueError(name + '을 입력하세요.')
     if isinstance(value, bool):
-        raise ValueError(name + '은 0 이상의 정수여야 합니다.')
+        raise ValueError(message)
     try:
         number = Decimal(str(value).replace(',', '').strip())
-        if not number.is_finite() or number < 0 or number != number.to_integral_value():
+        if not number.is_finite() or (number < 0 and not allow_negative) or number != number.to_integral_value():
             raise ValueError()
         return int(number)
     except Exception:
-        raise ValueError(name + '은 0 이상의 정수여야 합니다.') from None
+        raise ValueError(message) from None
 
 
 def fetch_inventory(api, progress=None, vendor_item_id=None):
@@ -104,8 +105,8 @@ def fetch_inventory(api, progress=None, vendor_item_id=None):
             if sales is not None and not isinstance(sales, dict):
                 raise ValueError('판매량 응답 형식이 올바르지 않습니다.')
             row = dict(option_id=oid, external_sku_id=str(item.get('externalSkuId') or ''),
-                       orderable_quantity=whole_number((inventory or {}).get('totalOrderableQuantity')),
-                       sales_30=whole_number((sales or {}).get('SALES_COUNT_LAST_THIRTY_DAYS')))
+                       orderable_quantity=whole_number((inventory or {}).get('totalOrderableQuantity'), f'옵션 {oid} 판매가능재고'),
+                       sales_30=whole_number((sales or {}).get('SALES_COUNT_LAST_THIRTY_DAYS'), f'옵션 {oid} API 30일 판매량', allow_negative=True))
             if oid in collected and collected[oid] != row:
                 raise ValueError('같은 옵션의 재고가 중복 응답에서 서로 다릅니다. 다시 조회해 주세요.')
             collected[oid] = row
@@ -125,7 +126,8 @@ def save_snapshot(conn, vendor, rows, stamp=None):
     """Replace the membership only after a complete, validated fetch; never infer 0."""
     stamp = stamp or now_kst().isoformat(timespec='seconds')
     checked = [(vendor, r['option_id'], r.get('external_sku_id', ''),
-                whole_number(r.get('orderable_quantity')), whole_number(r.get('sales_30')), stamp)
+                whole_number(r.get('orderable_quantity'), f"옵션 {r['option_id']} 판매가능재고"),
+                whole_number(r.get('sales_30'), f"옵션 {r['option_id']} API 30일 판매량", allow_negative=True), stamp)
                for r in rows]
     with conn:
         conn.execute('UPDATE rg_inventory_snapshots SET in_latest_response=0 WHERE vendor_id=?', (vendor,))
@@ -141,9 +143,14 @@ def save_snapshot(conn, vendor, rows, stamp=None):
 
 def replenishment(stock, sales_30, pending, lead=5, target=14, safety=3, pack=1):
     """Return a unit-rounded estimate, or None if a required observation is unknown."""
-    if stock is None or sales_30 is None or pending is None or sales_30 == 0:
+    if stock is None or sales_30 is None or pending is None:
         return None
-    stock, sales_30, pending = [whole_number(v, nullable=False) for v in (stock, sales_30, pending)]
+    # Preserve signed API sales in storage, but never treat a nonpositive count
+    # as positive demand. The API does not document what negative sales mean.
+    sales_30 = whole_number(sales_30, nullable=False, allow_negative=True)
+    if sales_30 <= 0:
+        return None
+    stock, pending = [whole_number(v, nullable=False) for v in (stock, pending)]
     lead, target, safety = [whole_number(v, nullable=False) for v in (lead, target, safety)]
     pack = whole_number(pack, nullable=False)
     if pack < 1:
@@ -263,7 +270,7 @@ def build_rows(app, now=None):
                          recent_sales_source='출고 주문 · 잠정',
                          yesterday_status=('재확인 필요' if daily['status'][1].get('unverified_dates') else '미수집') if history['yesterday'] is None else '잠정',
                          last7_status=('재확인 필요' if daily['status'][7].get('unverified_dates') else '미수집') if history['last7'] is None else '잠정',
-                         sales_30_status='미수집' if sales is None else '쿠팡 제공',
+                         sales_30_status='미수집' if sales is None else '쿠팡 제공 · 음수 확인' if sales < 0 else '쿠팡 제공',
                          yesterday_fetched_at=daily['status'][1]['latest_fetched_at'],
                          last7_fetched_at=daily['status'][7]['oldest_fetched_at'],
                          sales_missing_dates=', '.join(daily['status'][30]['missing_dates']),

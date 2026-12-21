@@ -1,3 +1,13 @@
+# 최신 인계 — v0.8.7 재고 API 음수 판매량 처리 (2026-12-21 / Codex)
+1. 버전/목표: v0.8.7. main 0ecdae9 기준. API 전체/재고 조회 중 '수량은 0 이상의 정수여야 합니다'로 중단되는 오류 해결.
+2. 원인/완료: 실제 API가 30일 판매량 -1을 반환하는 것을 읽기 전용 조회로 확인. API 30일 판매량에 한해 음수 정수 원값 보존, 전체 페이지 계속 조회. 미수집/0/음수 구분. 양수 수요가 아니면 권장입고 미산정, 상세 상태 '쿠팡 제공 · 음수 확인'. 재고·수동 입고 수량은 기존 비음수 검증 유지.
+3. 위치: inventory_core.whole_number(기본 정책 유지, 명시적 allow_negative), fetch_inventory, save_snapshot, replenishment, build_rows. 잘못된 값의 오류에는 옵션/필드 명시. 진행 중 없음. 상세는 INVENTORY_SIGNED_SALES_V087.md.
+4. 남은 작업: 운영 프로그램 재실행 후 사용자가 재고 조회 필요. 음수의 업무상 의미는 공식 API 문서에 설명되지 않아 환불/취소 원인으로 단정하지 않음. 웹108 테스트 의존성(httpx2) 보류와 이전 보류 항목 유지.
+5. Git: 시작 main clean/pull --ff-only 최신, 코드 v087-before.zip 백업 및 별도 사본 검증. 커밋 제목 `fix(inventory): preserve signed API sales without aborting sync (v0.8.7)`. 수정: inventory_core.py, tests/test_inventory_signed_sales.py, 버전2개, 이력/README/HANDOFF/보고서, 웹 빌드. 최종 SHA/푸시 상태는 git log/status 확인.
+6. 직접 검증: 신규7 + 기존 비웹235 = Python242 OK, Node56 OK, TypeScript/Vite OK. 실제 API301옵션(음수 판매량2옵션) 전체 조회 및 메모리 DB 저장 성공. 테스트에서 페이지/429 재시도, 원값 보존, 잘못된 후속 응답 시 기존 snapshot 보존, 수동 음수 차단, 읽기 전용 행 생성 검증. Python 웹108/실제 브라우저 UI 재검증은 이번 미실행.
+7. 주의: 운영 DB는 mode=ro로 인증 설정만 읽었고 키는 출력하지 않음. API GET만 사용, 운영 레코드/DB스키마/키/호출 제한·재시도 미변경. 수정 버전은 서버 재시작 필요. 자동 재시작/운영 DB 갱신 미실행. 진단 스크립트/실제 응답/테스트 userdata는 배포·Git 제외. legacy_backup 데스크톱 코드는 변경하지 않음.
+
+---
 # 최신 인계 — v0.8.6 로켓그로스 현황 엑셀형 배치 (2026-12-18 / Codex)
 1. 버전/목표: v0.8.6. main `60a7f133cdfda3772687f64dddd2c9e9b5aa582f` 기준, 재고 판단에 필요한 기본 정보만 표시.
 2. 완료: 상품·옵션 두 줄 고정 열, 재고/7일판매/권장입고 우선 8열, 보조 열 숨김, 대표 작업+더보기, 위험 수치만 붉게 강조, 미수집/0 구분. 이전 열 설정 별도 보존 및 이전/권장 전환.
