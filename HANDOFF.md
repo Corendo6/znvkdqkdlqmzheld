@@ -1,3 +1,13 @@
+# 최신 인계 — v0.8.8 노출 ID 추적 복구 (2026-12-22 / Codex)
+1. 버전/목표: v0.8.8. main98dde5d 위에서 기존 ID 변경 수집과 미확인 알림 복구.
+2. 완료: 상세/목록의 동일옵션 증거 갱신, 기존 ID 있는 옵션도 최근 매출 보완, 수동 링크 보호와 관측 상태 분리, 중복/역행/충돌 차단, 실제 이벤트 기준 변경 건수.
+3. 위치: exposure_tracking.observe, business_core._merge_api_products/_apply_revenue_exposure_map/_sync_product_data. 구현 중 없음. 상세 EXPOSURE_TRACKING_V088.md.
+4. 남은 작업: 실제 사용자 재실행 후 상품/전체 조회 결과 확인. API 증거 미제공/동일 날짜 충돌은 계속 미확정. 웹108/httpx2 및 과거 보류 항목 유지.
+5. Git: main clean/pull 최신 확인, v088-before.zip 백업 및 사본 검증. 커밋 fix(exposure): track verified ID changes and preserve manual links (v0.8.8). 수정 파일은 보고서 참조. 최종 SHA/푸시는 git log/status 확인.
+6. 검증: Python253, Node7파일, TypeScript/Vite 통과. 신규11은 현재 BusinessService의 상세/전체동기화/대시보드 집계 포함. 추가 집계 assertion 후 신규11 재실행 통과. 테스트 fixture 초기 오류 수정 후 성공. 웹108/실제 Chrome/운영 API 동기화 미실행.
+7. 주의: 운영 DB/키 미접근, 스키마 변경 없음. settings 관측 키는 향후 정상 수집 시 저장. 수동 링크는 그대로이며 알림은 관측 ID 기준. 상품 또는 전체 API 조회에서만 수집, 서버 재실행 필요. 자동 재시작 안 함. 과거 변경 시각/미관측 이력 생성 금지. 매출 fallback 확대에 따라 조회 시간 증가 가능.
+
+---
 # 최신 인계 — 노출 ID 추적 점검 (2026-12-22 / Codex)
 1. 버전/목표: v0.8.7 유지, main6d9f64b 기준 변경 알림0건 원인 확인.
 2. 완료: 운영 DB 읽기 전용 집계와 현재 business_core 메서드의 메모리 DB 재현. 기존 ID 무조건 우선/빈 ID만 fallback/기존 ID 시 이벤트 분기 도달 불가 확인.

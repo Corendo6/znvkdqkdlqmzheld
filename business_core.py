@@ -27,6 +27,7 @@ from pathlib import Path
 import api_query
 import revenue_exposure
 import exposure_lookup
+import exposure_tracking
 import inventory_core as rocket_inventory
 import rocket_sales
 import gross_margin
@@ -34,7 +35,7 @@ import read_models
 import product_search
 
 APP_NAME = "쿠팡 관리 프로그램"
-VERSION = "0.8.7"
+VERSION = "0.8.8"
 
 
 def resource_path(*parts):
@@ -1916,6 +1917,10 @@ class BusinessService:
                         exposure_source = (trusted_source if trusted_pid else 'api-item') if final_product_id and not existing_pid else ''
                         link = self._coupang_product_link(final_product_id, item_id, vendor_item)
                         final_link = str(existing['link'] or '').strip() or link
+                        if product_id:
+                            final_product_id, final_link, _ = exposure_tracking.observe(
+                                self, db, existing, product_id, 'api-item', current=True)
+                            exposure_source = ''  # observation already records history/event
                         final_gift = existing['gift'] if existing['gift'] not in (None, '') else sibling_gift
                         final_coupon = existing['coupon_price']
                         final_map = existing['map_price']
@@ -1970,55 +1975,36 @@ class BusinessService:
 
 
     def _apply_revenue_exposure_map(self, db, exposure_result, source_prefix="revenue"):
-        """Apply option-level productIds learned from revenue history.
-
-        Fill only blank IDs from unambiguous evidence; preserve stored IDs and links.
-        """
+        """Track verified observations even when manual display links are protected."""
         latest=(exposure_result or {}).get('latest') or {}
         history=(exposure_result or {}).get('history') or {}
         changed=0; touched=0
-        for vid, by_pid in history.items():
-            current=(latest.get(str(vid)) or {})
-            new_pid=str(current.get('productId') or '').strip()
-            if (str(vid) in exposure_result.get('ambiguous', []) or not new_pid
-                    or new_pid not in by_pid):
+        for vid, current in latest.items():
+            pid=str(current.get('productId') or '')
+            by_pid=history.get(vid) or {}
+            if not pid or pid not in by_pid or vid in exposure_result.get('ambiguous',[]) or vid in exposure_result.get('conflicts',{}):
                 continue
-            rows=db.query('SELECT * FROM products WHERE option_id=? ORDER BY id', (str(vid),))
+            rows=db.query('SELECT * FROM products WHERE option_id=? ORDER BY id',(str(vid),))
             if current.get('sellerProductId'):
-                rows=[row for row in rows if str(row['registered_product_id'])==str(current['sellerProductId'])]
-            if not rows:
-                continue
-            for pid, seen_date in (by_pid or {}).items():
-                if not pid or str(pid)=='0':
-                    continue
-                for row in rows:
-                    self._record_exposure(
-                        db, row['option_id'], row['seller_product_item_id'],
-                        row['registered_product_id'], str(pid), row['model'], row['option_name'],
-                        source_prefix + ':' + str(seen_date or ''), row['id'])
-            current=(latest.get(str(vid)) or {})
-            new_pid=str(current.get('productId') or '').strip()
-            seen_date=str(current.get('seenDate') or '')
-            if not new_pid or new_pid not in by_pid:
-                continue
+                rows=[r for r in rows if str(r['registered_product_id'])==str(current['sellerProductId'])]
+            elif len({str(r['registered_product_id']) for r in rows})>1:
+                continue  # revenue provides no seller-product identity to resolve this
+            day=str(current.get('seenDate') or by_pid.get(pid) or '')
+            source=source_prefix+':'+day
             for row in rows:
-                old_pid=str(row['exposed_product_id'] or '').strip()
-                old_link=str(row['link'] or '').strip()
-                if old_pid:
-                    continue
-                new_link=self._coupang_product_link(new_pid, '', row['option_id'])
-                final_link=old_link or new_link
-                db.conn.execute('UPDATE products SET exposed_product_id=?,link=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',
-                                (new_pid, final_link, row['id']))
-                touched += 1
-                if old_pid != new_pid:
-                    changed += 1
-                    if old_pid:
-                        self._record_product_event(db,'exposure_id',row,old_pid,new_pid,'revenue:' + seen_date)
-                    LOGGER.info('매출내역 노출ID 보정 option=%s old=%s new=%s seen=%s row=%s',
-                                vid, old_pid, new_pid, seen_date, row['id'])
+                final_pid,link,alert=exposure_tracking.observe(self,db,row,pid,source,day,current=source_prefix=='rg-list')
+                changed+=int(alert)
+                if final_pid!=str(row['exposed_product_id'] or '') or link!=str(row['link'] or ''):
+                    db.conn.execute('UPDATE products SET exposed_product_id=?,link=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',
+                                    (final_pid,link,row['id']))
+                    touched+=1
+                # Historical evidence is retained, but never promoted over a newer observation.
+                for observed_pid, seen in by_pid.items():
+                    if str(observed_pid).isdigit() and int(observed_pid)>0:
+                        self._record_exposure(db,row['option_id'],row['seller_product_item_id'],row['registered_product_id'],
+                                              str(observed_pid),row['model'],row['option_name'],source_prefix+':'+str(seen),row['id'])
         db.conn.commit()
-        return touched, changed
+        return touched,changed
 
 
     def _merge_failed_list_products(self, db, failed_products):
@@ -2224,6 +2210,7 @@ class BusinessService:
         list_result=exposure_lookup.extract(marketplace+rocket+details, api.vendor_id, rocket_only=False)
         for detail in details:
             detail['_exposureConflicts']=set(list_result['conflicts'])
+        event_start=db2.one('SELECT COALESCE(MAX(id),0) AS n FROM product_events')['n']
         ins,upd,fallback_option_ids=self._merge_api_products(db2,details)
         fb_ins,fb_upd=self._merge_failed_list_products(db2,failed_products)
         ins += fb_ins
@@ -2234,18 +2221,15 @@ class BusinessService:
         except Exception:
             LOGGER.exception('상품 동기화 후 모델 자동연결 실패')
 
-        # Only unresolved blank IDs need revenue enrichment; saved IDs remain authoritative.
+        # All options lacking current direct evidence need change detection, including stored IDs.
         exposure_touched=0; exposure_changed=0; warnings=[]
         if list_result['latest']:
             list_result['history']={vid:{v['productId']:datetime.now().strftime('%Y-%m-%d')}
                                     for vid,v in list_result['latest'].items()}
             exposure_touched,exposure_changed=self._apply_revenue_exposure_map(db2,list_result,source_prefix='rg-list')
         try:
-            fallback_ids=[str(x) for x in fallback_option_ids if str(x).strip() and str(x) not in list_result['conflicts']]
-            if fallback_ids:
-                missing={str(r['option_id']) for r in db2.query(
-                    "SELECT option_id FROM products WHERE COALESCE(TRIM(exposed_product_id),'')='' AND COALESCE(option_id,'')<>''")}
-                fallback_ids=[oid for oid in fallback_ids if oid in missing]
+            fallback_ids=[str(x) for x in fallback_option_ids if str(x).strip()
+                          and str(x) not in list_result['conflicts'] and str(x) not in list_result['latest']]
             if db2.setting('display_multitap_only','1') == '1' and fallback_ids:
                 clause=self._multitap_product_clause('p')
                 allowed={str(r['option_id']) for r in db2.query(
@@ -2309,6 +2293,7 @@ class BusinessService:
         db2.set_setting('api_last_sync',stamp)
         db2.set_setting('api_last_sync_total',len(details))
         db2.set_setting('api_last_sync_errors',len(errors))
+        exposure_changed=db2.one("SELECT COUNT(*) AS n FROM product_events WHERE event_type='exposure_id' AND id>?",(event_start,))['n']
         db2.set_setting('api_last_exposure_changed',exposure_changed)
         if errors:
             LOGGER.error("동기화 상세조회 오류 %s건:\n%s", len(errors), "\n".join(errors))
