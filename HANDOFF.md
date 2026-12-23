@@ -1,3 +1,13 @@
+# 최신 인계 — v0.8.10 재실행 시 예전 서버 자동 교체 (2026-12-23 / Claude Code)
+1. 버전/목표: v0.8.10. main 1e93adc 기준. 사용자가 재실행했는데도 v0.8.9 수정이 적용되지 않던 문제 해결.
+2. 원인/완료: 브라우저를 닫아도 서버는 유지되고, launcher는 잠금이 있으면 기존 서버에 창만 열었음(운영 서버 09:31 시작, /health 0.8.8 확인). 이제 /health 버전이 디스크의 core.VERSION과 다르면 /api/shutdown 후 잠금을 얻어 새로 시작. API 조회 중이면 안내만 하고 유지.
+3. 위치: webapp/launcher.py replace_outdated/acquire/main. 진행 중 없음.
+4. 남은 작업: 사용자가 운영 프로그램을 재실행해 적용 확인. ReuseContractTests 3건 및 아래 v0.8.9의 보류 항목 유지.
+5. Git: 커밋 fix(launcher): replace an outdated running server on relaunch (v0.8.10). 수정: launcher.py, tests/test_launcher_restart.py, 버전2개, 문서3개. 최종 SHA/푸시는 git log/status 확인.
+6. 직접 검증: DB 사본·별도 APPDATA·포트 18801에서 실제 v0.8.8 서버 → 새 버전 교체, 상품 #408 미리보기 오류 재현 후 마진 1,149원 정상, 같은 버전 재실행 시 서버 유지 확인. Python367 중 기존 고정 비교 3건만 실패. 화면 코드는 변경 없어 Node/빌드/Chrome은 이번 미실행.
+7. 주의: 교체 판단은 버전 번호 기준이므로 서버 코드를 바꾸면 반드시 VERSION을 올릴 것. 운영 서버/DB/키는 직접 변경하지 않음.
+
+---
 # 최신 인계 — v0.8.9 판매자배송 마진 필수값 축소 (2026-12-23 / Claude Code)
 1. 버전/목표: v0.8.9. main 5c739d5 기준. 판매가·원가·배송비·수수료만으로 마진 표시(사용자 요청).
 2. 완료: 수취 배송비/주문당 수량/포장비를 선택 입력으로 변경(미입력 시 계산에만 0/1/0 적용, 저장 안 함). 판매자배송 margin_refs가 있는 상품의 미리보기·저장이 항상 '계산 기준이 변경됐습니다'로 거부되던 기존 오류 수정(sqlite3.Row가 메모리 주소로 해시됨 → dict 변환).

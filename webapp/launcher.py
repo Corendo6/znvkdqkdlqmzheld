@@ -13,7 +13,7 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 import uvicorn
-from backend import create_app
+from backend import create_app, core
 
 PORT = 18741
 HOME = Path(os.environ['APPDATA'])/'CoupangManager'
@@ -33,6 +33,42 @@ def open_browser(url):
     webbrowser.open(url)
 
 
+def call(path, token='', method='GET'):
+    req = urllib.request.Request(f'http://127.0.0.1:{PORT}{path}', data=b'' if method == 'POST' else None,
+                                 headers={'Authorization': 'Bearer '+token}, method=method)
+    with urllib.request.urlopen(req, timeout=5) as response: return json.load(response)
+
+
+def notify(text):
+    import ctypes
+    ctypes.windll.user32.MessageBoxW(None, text, '쿠팡 관리 프로그램', 0x40)
+
+
+def acquire(lock):
+    import msvcrt
+    lock.seek(0)
+    try: msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError: return False
+    return True
+
+
+def replace_outdated(lock, token):
+    """Closing the browser leaves the server running, so after an update a relaunch must swap the old server.
+
+    Returns True when the old server exited and this process now holds the lock.
+    """
+    running = call('/health').get('version')
+    if running == core.VERSION: return False
+    if call('/api/jobs', token).get('busy'):
+        notify(f'API 조회가 진행 중이라 예전 버전({running})을 그대로 엽니다.\n조회가 끝난 뒤 다시 실행하면 새 버전({core.VERSION})이 적용됩니다.')
+        return False
+    call('/api/shutdown', token, 'POST')
+    for _ in range(120):
+        if acquire(lock): return True
+        time.sleep(.25)
+    raise RuntimeError('예전 버전 프로그램이 아직 종료되지 않았습니다. 잠시 후 다시 실행하세요.')
+
+
 def main():
     HOME.mkdir(parents=True, exist_ok=True)
     if '--stop' in sys.argv:
@@ -41,20 +77,20 @@ def main():
         with urllib.request.urlopen(req,timeout=5): pass
         return
     # A file lock prevents two simultaneous double-clicks from starting servers.
-    import msvcrt
     lock = open(HOME/'web-server.lock','a+b')
-    lock.seek(0); lock.write(b'0'); lock.flush(); lock.seek(0)
-    try: msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-    except OSError:
+    if lock.seek(0, os.SEEK_END) == 0: lock.write(b'0'); lock.flush()
+    if not acquire(lock):
         for _ in range(40):
             try:
                 state = json.loads(STATE.read_text())
                 req=urllib.request.Request(f'http://127.0.0.1:{PORT}/api/dashboard',headers={'Authorization':'Bearer '+state['token']})
                 with urllib.request.urlopen(req,timeout=2) as response:
-                    if response.status == 200:
-                        open_browser(f'http://127.0.0.1:{PORT}/#session='+state['token']); return
+                    ready_to_use = response.status == 200
+                if ready_to_use:
+                    if replace_outdated(lock, state['token']): break
+                    open_browser(f'http://127.0.0.1:{PORT}/#session='+state['token']); return
             except (OSError,ValueError,KeyError): time.sleep(.25)
-        raise RuntimeError('웹 서버 시작 중입니다. 잠시 후 다시 실행하세요.')
+        else: raise RuntimeError('웹 서버 시작 중입니다. 잠시 후 다시 실행하세요.')
     if not DB.is_file(): raise FileNotFoundError('기존 DB를 찾을 수 없습니다. %APPDATA%\\CoupangManager 폴더에 백업 DB를 복원한 후 실행하세요.')
     backups = HOME/'backups'; backups.mkdir(exist_ok=True)
     backup = backups/('before-web-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.db')
