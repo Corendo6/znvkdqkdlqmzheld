@@ -6,6 +6,8 @@ import pricing
 
 METHODS = ('로켓그로스', '판매자배송')
 COST_KEYS = ('shipping', 'received_shipping', 'order_quantity', 'packaging', 'commission')
+# Optional seller costs: used only for calculation when blank, never stored as user input.
+OPTIONAL_DEFAULTS = {'received_shipping': 0, 'order_quantity': 1, 'packaging': 0}
 
 
 def metadata(db, row_id):
@@ -36,16 +38,15 @@ def calculate(db, row, context):
         if cost is not None and cost <= 0: cost = None
         values = {key: gross_margin.number(costs.get(key)) for key in COST_KEYS}
         comm = values['commission']
-        qty = values['order_quantity']
-        ready = all(v is not None for v in values.values()) and qty > 0
-        logistics = (values['shipping']-values['received_shipping'])/qty+values['packaging'] if ready else None
+        used = {key: OPTIONAL_DEFAULTS.get(key) if value is None else value for key, value in values.items()}
+        logistics = (used['shipping']-used['received_shipping'])/used['order_quantity']+used['packaging'] if used['shipping'] is not None else None
         settlement = round(sale*(1-comm*1.1/100)) if sale and comm is not None else None
         margin = settlement-cost-logistics if settlement is not None and cost is not None and logistics is not None else None
         missing = ([] if model else ['모델']) + ([] if sale else ['판매가']) + ([] if cost is not None else ['원가'])
-        missing += [label for key,label in zip(COST_KEYS,('배송비','수취 배송비','주문당 수량','포장비','수수료')) if values[key] is None]
+        missing += [label for key,label in (('shipping','배송비'),('commission','수수료')) if values[key] is None]
         result.update(cost=cost, cost_source='모델 원가' if profile.get('manual_cost') else '판매자배송 마진표' if cost is not None else '미입력',
                       size='', size_source='', size_desc='', weight=None, inout=None, shipping=values['shipping'], commission=comm,
-                      received_shipping=values['received_shipping'], order_quantity=qty, packaging=values['packaging'],
+                      received_shipping=values['received_shipping'], order_quantity=values['order_quantity'], packaging=values['packaging'],
                       estimated_cost=round(sale-settlement+logistics) if settlement is not None and logistics is not None else None,
                       logistics=logistics, settlement=settlement, margin=margin,
                       margin_rate=margin/sale*100 if margin is not None and sale else None,
@@ -63,7 +64,8 @@ def snapshot(db, row, fingerprint):
     result = calculate(db,row,context)
     profile=db.one('SELECT * FROM gross_margin_profiles WHERE model=?',(result['model'],))
     result['_profile_version']=fingerprint(profile) if profile else 'absent'
-    references = db.query("SELECT * FROM margin_refs WHERE method='판매자배송' AND model=?",(result['model'],)) if row['fulfillment_type']=='판매자배송' else context['refs'].get(result['model'])
+    # Plain dicts: a sqlite3.Row would be hashed by memory address, so the version would never match.
+    references = [dict(r) for r in db.query("SELECT * FROM margin_refs WHERE method='판매자배송' AND model=? ORDER BY id",(result['model'],))] if row['fulfillment_type']=='판매자배송' else context['refs'].get(result['model'])
     result['_version']=fingerprint(dict(product=dict(row), meta=metadata(db,row['id']), costs=inputs(db,row),
         profile=dict(profile) if profile else None, references=references,
         model_map=context['manual_models'].get(result['option_id']), mapped_model=context['model_map'].get(result['option_id']),

@@ -1,3 +1,13 @@
+# 최신 인계 — v0.8.9 판매자배송 마진 필수값 축소 (2026-12-23 / Claude Code)
+1. 버전/목표: v0.8.9. main 5c739d5 기준. 판매가·원가·배송비·수수료만으로 마진 표시(사용자 요청).
+2. 완료: 수취 배송비/주문당 수량/포장비를 선택 입력으로 변경(미입력 시 계산에만 0/1/0 적용, 저장 안 함). 판매자배송 margin_refs가 있는 상품의 미리보기·저장이 항상 '계산 기준이 변경됐습니다'로 거부되던 기존 오류 수정(sqlite3.Row가 메모리 주소로 해시됨 → dict 변환).
+3. 위치: webapp/margin_management.py OPTIONAL_DEFAULTS/calculate/snapshot, Margin.tsx MarginTable(filters)/MarginEditor(optional). 진행 중 없음.
+4. 남은 작업: P1 test_web_application.ReuseContractTests 3건 실패 정리(아래 6). 2026-12-11 코드 리뷰 지적 중 상품 동기화 중복 행(vendorItemId 없는 판매자배송 옵션), 백업 무제한 누적, 매출 파일 재가져오기 중복 합산은 사용자가 보류(이후 Codex 변경으로 해결됐는지는 미확인).
+5. Git: 커밋 fix(margin): require only price, cost, shipping and commission (v0.8.9). 수정: margin_management.py, Margin.tsx, tests/test_margin_v080.py, 버전2개, 문서4개, 웹 빌드. 최종 SHA/푸시는 git log/status 확인.
+6. 직접 검증: Python363 실행, 3건 실패(_apply_revenue_exposure_map, _sync_product_data, 재고 순수 함수의 v0.5.0 고정 비교 — v0.8.7·v0.8.8에서 바뀐 함수, 이번 변경 파일 아님). 그 외 통과. Node7파일, TypeScript/Vite 통과. 운영 DB 읽기 전용 사본으로 Chrome에서 입력·비교·저장·목록 표시, 예전 '포장비' 필터 → 전체 전환 확인. httpx2는 임시 폴더에서만 사용(.venv-web 미변경). 운영 앱에서는 미확인.
+7. 주의: 운영 DB/키 미변경. backend 변경이므로 서버 재시작 필요(자동 재시작 안 함). 로켓그로스 계산은 그대로(사이즈·요금표 필요).
+
+---
 # 최신 인계 — v0.8.8 노출 ID 추적 복구 (2026-12-22 / Codex)
 1. 버전/목표: v0.8.8. main98dde5d 위에서 기존 ID 변경 수집과 미확인 알림 복구.
 2. 완료: 상세/목록의 동일옵션 증거 갱신, 기존 ID 있는 옵션도 최근 매출 보완, 수동 링크 보호와 관측 상태 분리, 중복/역행/충돌 차단, 실제 이벤트 기준 변경 건수.

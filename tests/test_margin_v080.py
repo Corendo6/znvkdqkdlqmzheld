@@ -52,6 +52,34 @@ class Margin080(unittest.TestCase):
         self.assertEqual(r.status_code,200,r.text)
         after=r.json()['after'];self.assertEqual(after['logistics'],1600);self.assertEqual(after['margin'],round(16200*.89)-6000-1600)
         self.assertNotIn(1,[v['id'] for v in self.rows()])
+    def test_seller_margin_needs_only_price_cost_shipping_commission(self):
+        with closing(sqlite3.connect(self.path)) as c,c:c.execute("update products set fulfillment_type='판매자배송' where id=1")
+        row=self.rows('판매자배송')[0]
+        self.assertEqual(row['missing'],['원가','배송비','수수료'])
+        needed={'manual_cost':6000,'shipping':2000,'commission':7.8}
+        for key in needed:
+            after=self.edit(row,{k:v for k,v in needed.items() if k!=key}).json()['after']
+            self.assertIsNone(after['margin']);self.assertEqual(len(after['missing']),1)
+        self.assertEqual(self.edit(row,needed,True).status_code,200)
+        saved=self.rows('판매자배송')[0]
+        self.assertEqual(saved['missing'],[]);self.assertEqual(saved['logistics'],2000)
+        self.assertEqual(saved['margin'],round(16200*(1-7.8*1.1/100))-6000-2000)
+        # Defaults are calculation-only: blank inputs stay blank and are not stored.
+        self.assertEqual(set(saved['seller_costs']),{'shipping','commission'})
+        for key in ('received_shipping','order_quantity','packaging'):self.assertIsNone(saved[key])
+        after=self.edit(saved,{'received_shipping':500,'order_quantity':3,'packaging':100}).json()['after']
+        self.assertEqual(after['logistics'],600)
+    def test_seller_row_with_reference_cost_can_be_previewed_and_saved(self):
+        with closing(sqlite3.connect(self.path)) as c,c:
+            c.execute("update products set fulfillment_type='판매자배송' where id=1")
+            c.execute("insert into margin_refs(method,model,cost) values ('판매자배송','HMP43',7000)")
+        row=self.rows('판매자배송')[0];self.assertEqual(row['cost'],7000)
+        self.assertEqual(self.rows('판매자배송')[0]['_version'],row['_version'])
+        r=self.edit(row,{'shipping':2000,'commission':7.8},True)
+        self.assertEqual(r.status_code,200,r.text);self.assertIsNotNone(r.json()['after']['margin'])
+        stale=self.rows('판매자배송')[0]
+        with closing(sqlite3.connect(self.path)) as c,c:c.execute("update margin_refs set cost=8000 where method='판매자배송'")
+        self.assertEqual(self.edit(stale,{'shipping':2500}).status_code,400)
     def test_manual_price_survives_observed_api_or_excel_changes(self):
         row=self.rows()[0];self.edit(row,{'sale_price':20000},True)
         with self.svc.connection(True) as (db,svc):

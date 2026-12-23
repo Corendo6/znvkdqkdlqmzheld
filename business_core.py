@@ -35,7 +35,7 @@ import read_models
 import product_search
 
 APP_NAME = "쿠팡 관리 프로그램"
-VERSION = "0.8.8"
+VERSION = "0.8.9"
 
 
 def resource_path(*parts):
